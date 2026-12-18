@@ -1,0 +1,253 @@
+# Sổ Chi Tiêu
+
+Ứng dụng quản lý chi tiêu hàng tháng cho iPhone. Chạy **hoàn toàn trên máy bạn**, không máy chủ,
+không tài khoản, **không tốn một đồng nào** — không thư viện trả phí, không license bên thứ ba.
+
+![Tổng quan](docs/anh/tong-quan.png)
+
+---
+
+## 1. Vì sao là web app (PWA) chứ không phải app Swift?
+
+| | PWA (cách này) | App native Swift |
+|---|---|---|
+| Máy để lập trình | **Windows / Mac / Linux đều được** | Bắt buộc máy Mac + Xcode |
+| Chi phí | **0 đ** | Tài khoản Apple Developer 99 USD/năm, hoặc phải cắm máy ký lại app mỗi 7 ngày |
+| Cài lên iPhone | Safari → Chia sẻ → Thêm vào Màn hình chính | Xcode / TestFlight |
+| Chạy offline | Có (service worker) | Có |
+| Camera, OCR, lưu trữ | Có | Có |
+| Sửa đổi về sau | Sửa file, tải lại trang | Build lại, ký lại, cài lại |
+
+Bạn đang dùng Windows 11, nên PWA là con đường duy nhất vừa miễn phí vừa khả thi.
+Mã nguồn vẫn là của bạn, muốn chuyển sang native sau này vẫn giữ nguyên được toàn bộ
+logic bóc tách và báo cáo.
+
+---
+
+## 2. Cài lên iPhone
+
+### Cách khuyên dùng — GitHub Pages (miễn phí, HTTPS)
+
+iPhone chỉ cho cài app lên Màn hình chính qua **HTTPS**. GitHub Pages cho HTTPS miễn phí:
+
+```powershell
+cd D:\Tool_ca_nhan\Manage_money
+git init
+git add .
+git commit -m "So Chi Tieu"
+# tạo một repo PRIVATE tên so-chi-tieu trên github.com rồi:
+git remote add origin https://github.com/<tên-tài-khoản>/so-chi-tieu.git
+git branch -M main
+git push -u origin main
+```
+
+Vào repo → **Settings → Pages → Source: Deploy from a branch → main / (root) → Save**.
+Sau 1–2 phút sẽ có địa chỉ `https://<tên-tài-khoản>.github.io/so-chi-tieu/`.
+
+> GitHub Pages của repo **private** vẫn công khai nội dung với ai biết link.
+> Vì app không gửi dữ liệu đi đâu, người lạ mở link chỉ thấy một sổ trống —
+> dữ liệu của bạn nằm trong iPhone của bạn, không nằm trên GitHub.
+
+Trên iPhone:
+
+1. Mở link bằng **Safari** (không phải Chrome).
+2. Bấm nút **Chia sẻ** → **Thêm vào Màn hình chính**.
+3. Mở app từ Màn hình chính. Vào **Cài đặt → Lưu lâu dài → Bật ngay**.
+
+### Chạy thử trên máy tính
+
+```powershell
+cd D:\Tool_ca_nhan\Manage_money
+npm run serve
+```
+
+Mở `http://localhost:8080`. Lệnh này cũng in ra địa chỉ LAN để xem thử trên điện thoại
+cùng Wi-Fi (xem thử thôi — cài lên Màn hình chính vẫn cần HTTPS).
+
+---
+
+## 3. Năm yêu cầu, làm ở đâu
+
+### ① Quét thông tin chuyển khoản từ ảnh chụp màn hình
+
+Thẻ **Quét** có ba đường vào, dùng cái nào cũng được:
+
+| Cách | Mô tả | Độ chính xác |
+|---|---|---|
+| **Chụp / chọn ảnh** | Chọn ảnh chụp màn hình biên lai. App xử lý ảnh (xám hoá, kéo giãn tương phản, phóng to) rồi đọc bằng Tesseract.js ngay trong trình duyệt. | Cao |
+| **Dán nội dung** | Giữ vào ảnh trên iPhone → **Sao chép văn bản** (Live Text của iOS) → dán vào app. | **Cao nhất** |
+| **Phím tắt iOS** | Shortcut trích xuất văn bản từ ảnh rồi chép vào bộ nhớ tạm, hoặc mở thẳng app qua deep link. | Cao nhất |
+
+App bóc tách được: **số tiền, tiền ra hay tiền vào, ngày giờ, nội dung chuyển khoản,
+người nhận, ngân hàng, phí, số dư** — và **không nhầm số dư thành số tiền giao dịch**
+(đây là lỗi hay gặp nhất khi đọc SMS ngân hàng).
+
+Nhận được cả ảnh **sao kê nhiều dòng**: mỗi dòng thành một giao dịch riêng.
+
+Đã thử với mẫu của Vietcombank, Techcombank, MB Bank, ACB, BIDV, VietinBank, TPBank,
+MoMo, ZaloPay, VietQR… (xem `tools/test-parser.js`).
+
+### ② Phân chia theo hạng mục
+
+25 hạng mục dựng sẵn (Ăn uống, Đi lại & Xăng xe, Siêu thị, Điện nước, Giáo dục,
+Hiếu hỉ, Bảo hiểm, Đầu tư…) kèm **gần 500 từ khoá tiếng Việt không dấu**.
+Nội dung “CK an trua cty” tự vào **Ăn uống**, “dong phi bao hiem” tự vào **Bảo hiểm**.
+
+Thêm / sửa / xoá hạng mục và từ khoá trong **Cài đặt → Hạng mục chi tiêu**.
+Xoá một hạng mục thì các giao dịch của nó chuyển về mục **Khác**, không mất.
+
+### ③ Không rõ hạng mục thì hỏi
+
+Khi nội dung chuyển khoản không nói gì (ví dụ chỉ ghi “CK”), app **mở popup**:
+
+- hiện số tiền, ngày, nội dung và **độ tin cậy** của lần đọc;
+- cho sửa lại số tiền, ghi chú, thời gian nếu máy đọc nhầm (kèm các số tiền khác đọc được để bấm chọn);
+- bắt buộc **chọn một hạng mục** hoặc **gõ tên hạng mục mới** — nút Lưu khoá cho tới khi chọn xong;
+- tuỳ chọn **“Ghi nhớ cho giao dịch tương tự”** → lần sau nội dung giống vậy tự phân loại.
+
+![Popup chọn hạng mục](docs/anh/popup-hang-muc.png)
+
+Giao dịch cũ chưa phân loại được gom vào thẻ cảnh báo ở Tổng quan, bấm **Phân loại**
+là app hỏi lần lượt từng khoản.
+
+### ④ Gom nhóm Ngày → Tháng → Năm
+
+Mỗi giao dịch lưu kèm `dayKey` (2026-12-18), `monthKey` (2026-12), `yearKey` (2026),
+mỗi khoá là một chỉ mục riêng trong IndexedDB nên truy vấn rất nhanh.
+
+- **Giao dịch**: gom theo ngày, mỗi ngày có tổng chi và tổng thu riêng.
+- **Tổng quan**: một tháng — tổng chi, chi theo từng ngày, cơ cấu hạng mục.
+- **Báo cáo → Theo năm**: 12 tháng của một năm + xếp hạng hạng mục cả năm.
+
+### ⑤ So sánh
+
+Thẻ **Báo cáo** có ba phần:
+
+- **So sánh tháng** — chênh lệch với tháng trước (số tiền và %), biểu đồ 12 tháng,
+  ô “Tăng mạnh nhất / Giảm mạnh nhất”, và bảng **từng hạng mục: tháng này vs tháng trước**.
+- **Theo hạng mục** — chọn một hạng mục, xem đường diễn biến 12 tháng, tổng, trung bình,
+  tháng cao nhất, và bảng xếp hạng tháng.
+- **Theo năm** — 12 tháng trong năm, tháng chi nhiều nhất / tiết kiệm nhất,
+  hạng mục chi nhiều nhất cả năm.
+
+![Báo cáo](docs/anh/bao-cao.png)
+
+Mọi biểu đồ đều có nút **Xem bảng số liệu** — không bao giờ phải đoán giá trị từ màu sắc.
+
+---
+
+## 4. Dùng Phím tắt (Shortcuts) của iOS
+
+**Lưu ý quan trọng:** iOS giữ dữ liệu của app trên Màn hình chính **tách riêng** với
+dữ liệu của cùng trang web mở trong Safari. Phím tắt “Mở URL” sẽ mở bằng Safari, nên
+giao dịch rơi vào kho của Safari chứ không phải kho của app bạn đang dùng hằng ngày.
+
+Vì vậy:
+
+- **Nếu bạn dùng app trên Màn hình chính (khuyên dùng):** làm Shortcut chỉ tới bước
+  **Sao chép vào bảng tạm**, rồi mở app → **Quét → Dán nội dung** (hoặc bấm nút 📋 ở
+  góc trên Tổng quan). Bộ nhớ tạm dùng chung giữa mọi app nên luôn đúng.
+- **Nếu bạn dùng app thẳng trong Safari:** dùng được deep link `#add?t=...`, app mở lên
+  là hiện ngay popup xác nhận.
+
+Hướng dẫn từng bước nằm sẵn trong app ở thẻ **Quét**.
+
+Deep link được hỗ trợ:
+
+```
+<địa-chỉ-app>/#add?src=shortcut&t=<toàn bộ văn bản đã trích xuất>
+<địa-chỉ-app>/#add?amount=500000&note=An%20trua&date=2026-12-18T12:30&type=expense
+```
+
+---
+
+## 5. Dữ liệu của bạn
+
+- Nằm trong **IndexedDB** của trình duyệt, ngay trên iPhone. Không có máy chủ, không ai đọc được.
+- Ảnh chụp màn hình được xử lý trong trang, **không gửi đi đâu**.
+- App tự xin quyền **lưu lâu dài** (`navigator.storage.persist`) để iOS không dọn dữ liệu.
+- **Cài đặt → Sao lưu & khôi phục**: xuất `.json` (khôi phục được) hoặc `.csv` (mở bằng Excel / Numbers).
+  Nên xuất một lần mỗi tháng và cất vào Files / iCloud Drive.
+
+Mất dữ liệu khi nào: bạn xoá app khỏi Màn hình chính, hoặc bấm “Xoá dữ liệu trang web”
+trong Cài đặt Safari. Có tệp sao lưu là khôi phục lại được hết.
+
+---
+
+## 6. Cấu trúc mã nguồn
+
+```
+Manage_money/
+├── index.html                 khung app + thanh tab
+├── manifest.webmanifest       để cài lên Màn hình chính
+├── sw.js                      service worker — chạy offline
+├── css/style.css              toàn bộ giao diện, sáng & tối
+├── icons/                     icon PWA (sinh bằng tools/make-icons.js)
+├── js/
+│   ├── app.js                 khởi động, điều hướng, deep link
+│   ├── util.js                tiền tệ VN, ngày tháng, bỏ dấu tiếng Việt
+│   ├── db.js                  lớp bọc IndexedDB
+│   ├── store.js               trạng thái + mọi phép thống kê
+│   ├── parser.js              ★ bóc tách giao dịch từ text
+│   ├── categories.js          ★ hạng mục + từ khoá + luật tự học
+│   ├── ocr.js                 xử lý ảnh + Tesseract.js
+│   ├── charts.js              biểu đồ SVG tự viết (không thư viện)
+│   ├── ui.js                  ★ popup chọn hạng mục, form, sheet, toast
+│   └── views/                 5 màn hình
+└── tools/
+    ├── serve.js               máy chủ tĩnh để chạy thử
+    ├── make-icons.js          sinh icon PNG (tự ghi file PNG, không thư viện)
+    ├── test-parser.js         32 ca kiểm thử bộ bóc tách
+    ├── test-ocr.js            kiểm thử OCR thật từ đầu đến cuối
+    └── smoke.js               chạy app trong Chrome, chụp ảnh, bắt lỗi
+```
+
+Toàn bộ là **JavaScript thuần (ES modules)** — không build, không bundler, không `node_modules`.
+Sửa file xong tải lại trang là thấy.
+
+---
+
+## 7. Kiểm thử
+
+```powershell
+npm test             # 32 ca: đọc số tiền VN, bóc tách SMS 8 ngân hàng, đoán hạng mục
+npm run serve        # cửa sổ 1: máy chủ
+node tools/smoke.js  # cửa sổ 2: 31 ca — chạy app thật trong Chrome, chụp ảnh vào .smoke/
+node tools/test-ocr.js   # OCR thật: vẽ biên lai giả → đọc → bóc tách → đoán hạng mục
+```
+
+Kết quả hiện tại: `npm test` 32/32 đạt, `smoke.js` 31/31 đạt, `test-ocr.js` 5/5 đạt
+(OCR mất ~1,8 giây cho một biên lai).
+
+---
+
+## 8. Chi phí và giấy phép
+
+| Thành phần | Nguồn | Giấy phép | Tiền |
+|---|---|---|---|
+| Toàn bộ mã app | viết riêng cho bạn | của bạn | 0 đ |
+| Biểu đồ | SVG tự viết trong `charts.js` | — | 0 đ |
+| Icon | sinh bằng `tools/make-icons.js` | — | 0 đ |
+| OCR | Tesseract.js | Apache-2.0 | 0 đ |
+| Lưu trữ | IndexedDB của trình duyệt | — | 0 đ |
+| Hosting | GitHub Pages | — | 0 đ |
+
+Tesseract.js là phần **duy nhất** tải từ bên ngoài, và chỉ khi bạn bấm quét ảnh.
+Lần đầu cần mạng (~12 MB gồm dữ liệu tiếng Việt), sau đó service worker lưu lại và
+dùng được offline. Hai cách nhập còn lại (dán chữ, nhập tay) không cần mạng bao giờ.
+
+Muốn offline 100% ngay từ đầu: tải `tesseract.min.js` về `vendor/tesseract.min.js`,
+app sẽ tự ưu tiên bản đó.
+
+---
+
+## 9. Giới hạn cần biết
+
+- **OCR không hoàn hảo.** Ảnh mờ, nền tối hoặc phông chữ lạ có thể đọc sai số.
+  Vì vậy popup luôn hiện độ tin cậy và cho sửa trước khi lưu. Cách “Dán nội dung”
+  (Live Text của iOS) chính xác hơn hẳn — nên ưu tiên dùng.
+- **iOS không cho đọc thông báo đẩy của app ngân hàng.** Chỉ tự động hoá được theo
+  **tin nhắn SMS**. Với thông báo đẩy thì phải chụp màn hình.
+- **Kho dữ liệu Safari và app Màn hình chính tách rời.** Chọn một nơi dùng cố định.
+- **Không đồng bộ nhiều máy.** Muốn chuyển sang máy khác thì xuất `.json` rồi khôi phục.
+- App không phải tư vấn tài chính; nó chỉ ghi chép và tổng hợp những gì bạn nhập.

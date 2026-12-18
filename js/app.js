@@ -1,0 +1,218 @@
+/* ============================================================
+   app.js — khởi động, điều hướng, deep link từ iOS Shortcuts
+   ============================================================ */
+
+import * as store from './store.js';
+import { monthKey, addMonths, monthLabel, esc, $, $$, haptic } from './util.js';
+import { bindTips, bindTables } from './charts.js';
+import { txSheet, toast } from './ui.js';
+import { parseDeepLink } from './parser.js';
+
+import * as Overview from './views/overview.js';
+import * as Transactions from './views/transactions.js';
+import * as Scan from './views/scan.js';
+import * as Reports from './views/reports.js';
+import * as Settings from './views/settings.js';
+
+const VIEWS = {
+  overview: { mod: Overview, title: 'Tổng quan' },
+  tx:       { mod: Transactions, title: 'Giao dịch' },
+  scan:     { mod: Scan, title: 'Quét' },
+  reports:  { mod: Reports, title: 'Báo cáo' },
+  settings: { mod: Settings, title: 'Cài đặt' },
+};
+
+const root = document.getElementById('view');
+const bar = document.getElementById('appbar');
+const barTitle = document.getElementById('appbar-title');
+const barSub = document.getElementById('appbar-sub');
+const barActions = document.getElementById('appbar-actions');
+
+const app = {
+  route: 'overview',
+  month: monthKey(new Date()),
+  busy: false,
+};
+
+/* ---------------- ctx truyền cho từng màn hình ---------------- */
+const ctx = {
+  root,
+  get month() { return app.month; },
+
+  setTitle(title, sub = '') {
+    barTitle.textContent = title;
+    barSub.textContent = sub;
+    barSub.hidden = !sub;
+  },
+  setActions(html) { barActions.innerHTML = html; },
+  setHTML(html) { root.innerHTML = html; },
+
+  /** Bộ chuyển tháng — dùng chung ở nhiều màn hình */
+  monthStepper() {
+    const now = monthKey(new Date());
+    const atEnd = app.month >= now;
+    return `
+      <div class="stepper" role="group" aria-label="Chọn tháng">
+        <button type="button" data-mstep="-1" aria-label="Tháng trước">
+          <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7V5z"/></svg></button>
+        <span class="label">${esc(monthLabel(app.month, true))}</span>
+        <button type="button" data-mstep="1" aria-label="Tháng sau"${atEnd ? ' disabled' : ''}>
+          <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7V5z"/></svg></button>
+        ${atEnd ? '' : `<button type="button" data-mstep="now" aria-label="Về tháng hiện tại"
+            style="width:auto;padding:0 10px;font-size:13px;font-weight:600">Hôm nay</button>`}
+      </div>`;
+  },
+
+  on(sel, fn) { $$(sel, root).forEach(e => e.addEventListener('click', fn)); },
+
+  /** Gắn sự kiện mở form sửa cho mọi dòng giao dịch */
+  onRow() {
+    $$('[data-tx]', root).forEach(b => b.addEventListener('click', async () => {
+      const t = await store.getTx(b.dataset.tx);
+      if (!t) return;
+      const r = await txSheet(t);
+      if (r) ctx.refresh({ keepScroll: true });
+    }));
+  },
+
+  go(route) { navigate(route); },
+  refresh(opts = {}) { return paint(opts); },
+  applyTheme,
+};
+
+/* ---------------- vẽ màn hình ---------------- */
+async function paint({ keepScroll = false } = {}) {
+  if (app.busy) return;
+  app.busy = true;
+  const y = keepScroll ? window.scrollY : 0;
+  try {
+    await VIEWS[app.route].mod.render(ctx);
+  } catch (err) {
+    console.error(err);
+    root.innerHTML = `<div class="card"><div class="empty"><b>Có lỗi khi hiển thị</b>${esc(err?.message || '')}</div></div>`;
+  } finally {
+    app.busy = false;
+  }
+  bindTips(root);
+  bindTables(root);
+  requestAnimationFrame(() => window.scrollTo(0, keepScroll ? y : 0));
+}
+
+function navigate(route) {
+  if (!VIEWS[route]) return;
+  app.route = route;
+  $$('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.route === route)));
+  haptic(6);
+  paint();
+}
+
+/* ---------------- giao diện sáng/tối ---------------- */
+function applyTheme() {
+  const t = store.state.settings.theme || 'auto';
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', t);
+  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  $$('meta[name="theme-color"]').forEach(m => m.remove());
+  const m = document.createElement('meta');
+  m.name = 'theme-color'; m.content = dark ? '#000000' : '#f2f2f7';
+  document.head.appendChild(m);
+}
+
+/* ---------------- deep link từ Shortcuts ---------------- */
+async function handleHash() {
+  const h = location.hash;
+  if (!h || !h.startsWith('#add')) return false;
+
+  const link = parseDeepLink(h);
+  history.replaceState(null, '', location.pathname + location.search);
+  if (!link) { toast('Liên kết không hợp lệ.'); return false; }
+
+  if (link.kind === 'text') {
+    const res = await Scan.handleIncomingText(link.text, link.source);
+    if (res?.saved) {
+      toast(`Đã lưu ${res.saved} giao dịch`);
+      navigate('overview');
+    } else if (res?.dup) {
+      toast('Giao dịch này đã được ghi trước đó.');
+    }
+    return true;
+  }
+
+  // dạng amount/note đã rõ ràng -> vẫn mở popup để chọn hạng mục nếu chưa đoán được
+  const { reviewSheet } = await import('./ui.js');
+  const p = link.draft;
+  const dup = await store.findDuplicate(p.hash);
+  if (dup) { toast('Giao dịch này đã được ghi trước đó.'); return true; }
+  const guessed = store.guess(p);
+  const draft = await reviewSheet(p, { guessed });
+  if (draft) {
+    await store.addTx({ ...draft, source: link.source });
+    if (draft.learn && draft.note) await store.learnRule(draft.note, draft.categoryId);
+    toast('Đã lưu giao dịch');
+    navigate('overview');
+  }
+  return true;
+}
+
+/* ---------------- khởi động ---------------- */
+async function boot() {
+  try {
+    await store.init();
+  } catch (err) {
+    document.getElementById('splash')?.classList.add('gone');
+    root.innerHTML = `<div class="card"><div class="empty"><b>Không mở được kho dữ liệu</b>
+      ${esc(err?.message || '')}<br><br>Nếu bạn đang dùng Safari ở chế độ Duyệt web riêng tư,
+      hãy mở lại ở cửa sổ thường.</div></div>`;
+    return;
+  }
+
+  applyTheme();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+
+  // thanh tab
+  $$('.tab').forEach(t => t.addEventListener('click', () => navigate(t.dataset.route)));
+
+  // sự kiện uỷ quyền trên vùng nội dung
+  root.addEventListener('click', e => {
+    const step = e.target.closest('[data-mstep]');
+    if (step) {
+      const v = step.dataset.mstep;
+      app.month = v === 'now' ? monthKey(new Date()) : addMonths(app.month, Number(v));
+      haptic(); paint();
+    }
+  });
+
+  // đổ bóng thanh tiêu đề khi cuộn
+  const onScroll = () => bar.classList.toggle('scrolled', window.scrollY > 4);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  // dữ liệu thay đổi ở nơi khác -> vẽ lại
+  store.onChange(() => { /* các view tự gọi refresh khi cần */ });
+
+  window.addEventListener('hashchange', handleHash);
+
+  const handled = await handleHash();
+  if (!handled) await paint();
+  else await paint();
+
+  document.getElementById('splash')?.classList.add('gone');
+  setTimeout(() => document.getElementById('splash')?.remove(), 400);
+
+  // xin quyền lưu lâu dài (chống Safari dọn dẹp dữ liệu)
+  try {
+    if (navigator.storage?.persist && !(await navigator.storage.persisted())) {
+      await navigator.storage.persist();
+    }
+  } catch {}
+
+  // service worker (chạy offline)
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    try { await navigator.serviceWorker.register('sw.js', { scope: './' }); } catch (e) { console.warn('SW:', e.message); }
+  }
+}
+
+boot();
+
+// tiện cho việc gỡ lỗi trong Safari Web Inspector
+window.__app = { app, store, ctx, navigate };

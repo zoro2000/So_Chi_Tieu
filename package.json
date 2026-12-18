@@ -1,0 +1,12 @@
+{
+  "name": "so-chi-tieu",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ứng dụng quản lý chi tiêu cá nhân (PWA, chạy offline trên iPhone)",
+  "scripts": {
+    "serve": "node tools/serve.js",
+    "test": "node tools/test-parser.js",
+    "icons": "node tools/make-icons.js"
+  }
+}

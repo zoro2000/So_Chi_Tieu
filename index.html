@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>Sổ Chi Tiêu</title>
+<meta name="description" content="Ứng dụng quản lý chi tiêu cá nhân, chạy hoàn toàn offline trên iPhone.">
+
+<!-- PWA / iOS -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sổ Chi Tiêu">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div id="splash" class="splash"><div class="splash-mark"></div></div>
+
+<header id="appbar" class="appbar">
+  <div class="appbar-row">
+    <h1 id="appbar-title" class="appbar-title">Tổng quan</h1>
+    <div id="appbar-actions" class="appbar-actions"></div>
+  </div>
+  <div id="appbar-sub" class="appbar-sub" hidden></div>
+</header>
+
+<main id="view" class="view" role="main" aria-live="polite"></main>
+
+<nav class="tabbar" role="tablist" aria-label="Điều hướng chính">
+  <button class="tab" data-route="overview" role="tab" aria-selected="true">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h5v8H3zM9.5 3h5v18h-5zM16 9h5v12h-5z"/></svg>
+    <span>Tổng quan</span>
+  </button>
+  <button class="tab" data-route="tx" role="tab" aria-selected="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z"/></svg>
+    <span>Giao dịch</span>
+  </button>
+  <button class="tab tab-primary" data-route="scan" role="tab" aria-selected="false">
+    <span class="tab-fab" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M4 8V4h4V2H2v6zm12-6v2h4v4h2V2zM4 16H2v6h6v-2H4zm16 4h-4v2h6v-6h-2zM7 11h10v2H7z"/></svg>
+    </span>
+    <span>Quét</span>
+  </button>
+  <button class="tab" data-route="reports" role="tab" aria-selected="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16v2H4zM6 10l4 4 4-5 4 4v4H6z"/><circle cx="7" cy="6" r="2"/></svg>
+    <span>Báo cáo</span>
+  </button>
+  <button class="tab" data-route="settings" role="tab" aria-selected="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 100 8 4 4 0 000-8zm9 4l2 1.6-1.8 3.1-2.4-.8a7.6 7.6 0 01-1.7 1l-.4 2.5h-3.4l-.4-2.5a7.6 7.6 0 01-1.7-1l-2.4.8L3 13.6 5 12 3 10.4l1.8-3.1 2.4.8a7.6 7.6 0 011.7-1L9.3 4.6h3.4l.4 2.5c.6.25 1.17.58 1.7 1l2.4-.8L21 10.4 19 12z"/></svg>
+    <span>Cài đặt</span>
+  </button>
+</nav>
+
+<div id="sheet-root"></div>
+<div id="toast-root" class="toast-root" aria-live="assertive"></div>
+<div id="viz-tip" class="viz-tip" hidden></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

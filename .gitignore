@@ -1,0 +1,6 @@
+# ảnh chụp sinh ra khi chạy kiểm thử
+.smoke/
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
