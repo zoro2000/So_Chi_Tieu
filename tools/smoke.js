@@ -249,6 +249,24 @@ const SEED = `
   ok('có nút "Dán biên lai vừa chép"', await evalJS(`!!document.querySelector('[data-act="paste"]')`));
   ok('có nút "Đọc ảnh chụp màn hình"', await evalJS(`!!document.querySelector('[data-act="photo"]')`));
 
+  // các nút trên thanh tiêu đề nằm NGOÀI #view — phải được gắn sự kiện
+  for (const [route, label] of [['overview', 'Tổng quan'], ['tx', 'Giao dịch']]) {
+    await evalJS(`window.__app.navigate('${route}')`, false); await sleep(800);
+    const r = await evalJS(`(async()=>{
+      const b = document.querySelector('#appbar-actions [data-act="add"]');
+      if (!b) return { co: false };
+      b.click();
+      await new Promise(r => setTimeout(r, 700));
+      const sh = document.querySelector('.sheet');
+      const mo = !!sh;
+      sh?.querySelector('[data-act="left"]')?.click();
+      await new Promise(r => setTimeout(r, 500));
+      return { co: true, mo };
+    })()`);
+    ok(`nút + trên thanh tiêu đề "${label}" mở được form`, r.co && r.mo, JSON.stringify(r));
+  }
+  await evalJS(`window.__app.navigate('overview')`, false); await sleep(800);
+
   const pasteRes = await evalJS(`(async()=>{
       const SAMPLE = 'VCB: SD TK 007100099 -317,000VND luc 17-12-2026 19:10. SD 2,100,000VND. Ref 91.ND GRAB DI LAM';
       await navigator.clipboard.writeText(SAMPLE);

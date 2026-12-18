@@ -65,7 +65,12 @@ const ctx = {
       </div>`;
   },
 
-  on(sel, fn) { $$(sel, root).forEach(e => e.addEventListener('click', fn)); },
+  /** Gắn sự kiện click. Tìm cả trong thân màn hình lẫn trên thanh tiêu đề,
+   *  vì các nút do setActions() dựng nằm ngoài #view. */
+  on(sel, fn) {
+    [...$$(sel, root), ...$$(sel, barActions)]
+      .forEach(e => e.addEventListener('click', fn));
+  },
 
   /** Gắn sự kiện mở form sửa cho mọi dòng giao dịch */
   onRow() {
