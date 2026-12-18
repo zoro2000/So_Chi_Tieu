@@ -4,9 +4,10 @@
 
 import * as store from '../store.js';
 import * as db from '../db.js';
+import * as sync from '../sync.js';
 import { makeCategory } from '../categories.js';
 import { openSheet, confirmSheet, toast } from '../ui.js';
-import { esc, fmtVND, fmtNum, parseAmount, download, $, $$ } from '../util.js';
+import { esc, fmtVND, fmtNum, fmtDateTime, parseAmount, download, $, $$ } from '../util.js';
 
 const EMOJIS = ['🍜','🛒','⛽','🏠','💡','📱','🛍️','🏥','📚','🎬','✈️','🏋️','❤️','🎁','🛡️','💳','📈','🧾','🐶','🤝','💰','🎉','🏦','↩️','💵','☕','🚕','👕','💊','🎧','🧸','🔖'];
 
@@ -18,6 +19,7 @@ export async function render(ctx) {
   const nCat = store.state.categories.filter(c => !c.archived).length;
   const nRule = store.state.rules.length;
   const theme = store.state.settings.theme || 'auto';
+  const sy = sync.cfg();
 
   let storageInfo = '';
   try {
@@ -35,6 +37,60 @@ export async function render(ctx) {
         <button type="button" data-theme="light" aria-pressed="${theme === 'light'}">Sáng</button>
         <button type="button" data-theme="dark"  aria-pressed="${theme === 'dark'}">Tối</button>
       </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">Đồng bộ Google <span class="badge ${sync.isOn() ? 'ok' : ''}">${sync.isOn() ? 'đang bật' : 'chưa bật'}</span></h2></div>
+      <p class="card-sub">Sổ được sao lưu vào Drive của bạn, và Phím tắt iOS gửi biên lai thẳng vào đây.
+        Mất máy hay xoá app vẫn lấy lại được.</p>
+
+      <div class="field">
+        <label for="sy-url">Địa chỉ ứng dụng web (kết thúc bằng /exec)</label>
+        <input id="sy-url" class="input" type="url" inputmode="url" spellcheck="false" autocapitalize="off"
+               placeholder="https://script.google.com/macros/s/.../exec" value="${esc(sy.url || '')}">
+      </div>
+      <div class="field">
+        <label for="sy-token">Mã bảo vệ (TOKEN trong Code.gs)</label>
+        <input id="sy-token" class="input" type="text" spellcheck="false" autocapitalize="off"
+               placeholder="chuỗi ngẫu nhiên bạn tự đặt" value="${esc(sy.token || '')}">
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn ghost" data-sy-test>Kiểm tra kết nối</button>
+        <button type="button" class="btn" data-sy-save>Lưu</button>
+      </div>
+      <div data-sy-msg class="tiny" style="margin-top:10px;line-height:1.55"></div>
+
+      ${sync.isOn() ? `
+        <hr style="border:0;border-top:1px solid var(--divider);margin:16px 0">
+        <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;margin-bottom:12px">
+          <input type="checkbox" data-sy-auto ${sy.auto !== false ? 'checked' : ''} style="margin-top:3px;width:20px;height:20px">
+          <span>Tự đẩy lên Google sau mỗi thay đổi</span>
+        </label>
+        <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;margin-bottom:14px">
+          <input type="checkbox" data-sy-autosave ${store.state.settings.autoSaveConfident !== false ? 'checked' : ''} style="margin-top:3px;width:20px;height:20px">
+          <span>Tự ghi luôn khi đọc rõ và đoán được hạng mục<br>
+            <span class="tiny muted">Khoản nào chưa rõ vẫn được ghi nhưng để trống hạng mục và hỏi bạn sau.</span></span>
+        </label>
+        <div class="stack">
+          <button type="button" class="btn ghost" data-sy-now>Đồng bộ ngay</button>
+          <button type="button" class="btn ghost" data-sy-restore>Khôi phục từ Google</button>
+        </div>
+        <dl class="kv" style="margin-top:14px">
+          <dt>Lần cuối</dt><dd>${sy.lastAt ? esc(fmtDateTime(sy.lastAt)) : 'chưa lần nào'}</dd>
+          ${sy.lastErr ? `<dt>Lỗi gần nhất</dt><dd style="color:var(--bad)">${esc(sy.lastErr)}</dd>` : ''}
+        </dl>` : `
+        <details class="faq" style="margin-top:12px">
+          <summary>Cách tạo trong 5 phút</summary>
+          <div class="body"><ol>
+            <li>Tạo một <b>Google Sheet</b> mới.</li>
+            <li>Menu <b>Tiện ích mở rộng → Apps Script</b>.</li>
+            <li>Dán toàn bộ tệp <code>google-apps-script/Code.gs</code> trong thư mục mã nguồn vào, thay dòng <code>TOKEN</code> bằng chuỗi ngẫu nhiên của bạn.</li>
+            <li><b>Triển khai → Tài nguyên triển khai mới → Ứng dụng web</b>; “Thực thi với tư cách” chọn <b>Tôi</b>, “Ai có quyền truy cập” chọn <b>Bất kỳ ai</b>.</li>
+            <li>Chép URL kết thúc bằng <code>/exec</code> dán vào ô phía trên, cùng TOKEN.</li>
+          </ol>
+          <p class="tiny">Ai biết cả URL lẫn mã bảo vệ đều đọc được sổ của bạn — hãy đặt mã dài và đừng chia sẻ.</p>
+          </div>
+        </details>`}
     </section>
 
     <section class="card card-pad0">
@@ -83,7 +139,7 @@ export async function render(ctx) {
     </section>
 
     <section class="card">
-      <div class="card-head"><h2 class="card-title">Sao lưu &amp; khôi phục</h2></div>
+      <div class="card-head"><h2 class="card-title">Sao lưu vào tệp</h2></div>
       <p class="card-sub">Toàn bộ dữ liệu nằm trên máy bạn. Hãy xuất tệp sao lưu định kỳ và lưu vào iCloud Drive / Files.</p>
       <div class="stack">
         <button type="button" class="btn ghost" data-export>Xuất tệp sao lưu (.json)</button>
@@ -154,10 +210,73 @@ export async function render(ctx) {
     if (await categorySheet(store.catById(b.dataset.editcat))) ctx.refresh({ keepScroll: true });
   });
 
+  const syMsg = $('[data-sy-msg]', R);
+  const setMsg = (t, bad = false) => { syMsg.innerHTML = `<span style="color:${bad ? 'var(--bad)' : 'var(--good)'}">${esc(t)}</span>`; };
+
+  $('[data-sy-save]', R).onclick = async () => {
+    const url = $('#sy-url', R).value.trim();
+    const token = $('#sy-token', R).value.trim();
+    if (url && !sync.isAllowedUrl(url)) {
+      return setMsg('Địa chỉ phải là liên kết https (thường kết thúc bằng /exec).', true);
+    }
+    await sync.saveCfg({ url, token, lastErr: '' });
+    sync.resetHash();
+    toast(url && token ? 'Đã bật đồng bộ' : 'Đã tắt đồng bộ');
+    ctx.refresh({ keepScroll: true });
+  };
+
+  $('[data-sy-test]', R).onclick = async (e) => {
+    const btn = e.currentTarget;
+    const url = $('#sy-url', R).value.trim();
+    const token = $('#sy-token', R).value.trim();
+    if (!url || !token) return setMsg('Hãy nhập cả địa chỉ lẫn mã bảo vệ.', true);
+    await sync.saveCfg({ url, token });
+    btn.disabled = true; setMsg('Đang kiểm tra…');
+    try {
+      const r = await sync.ping();
+      setMsg(`Kết nối tốt — bảng “${r.sheet}”, ${r.inboxCho} biên lai đang chờ, ${r.giaoDichDaLuu} giao dịch đã sao lưu.`);
+    } catch (err) {
+      setMsg(err.message, true);
+    } finally { btn.disabled = false; ctx.refresh({ keepScroll: true }); }
+  };
+
+  $('[data-sy-auto]', R)?.addEventListener('change', e => sync.saveCfg({ auto: e.target.checked }));
+  $('[data-sy-autosave]', R)?.addEventListener('change', e => store.savePrefs({ autoSaveConfident: e.target.checked }));
+
+  $('[data-sy-now]', R)?.addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true; setMsg('Đang đồng bộ…');
+    try {
+      const r = await window.__app.runSync({ silent: false });
+      const ing = r?.ingested;
+      setMsg(ing?.saved ? `Xong — nhận ${ing.saved} biên lai mới từ phím tắt.` : 'Xong — sổ đã khớp với Google.');
+    } catch (err) { setMsg(err.message, true); }
+    finally { ctx.refresh({ keepScroll: true }); }
+  });
+
+  $('[data-sy-restore]', R)?.addEventListener('click', async () => {
+    const ok = await confirmSheet({
+      title: 'Khôi phục từ Google?',
+      message: 'Dữ liệu trên Google sẽ được gộp vào sổ trên máy. Bản ghi nào mới hơn thì được giữ; '
+             + 'những khoản bạn đã xoá sẽ không sống lại.',
+      confirmLabel: 'Khôi phục',
+    });
+    if (!ok) return;
+    setMsg('Đang tải về…');
+    try {
+      const r = await sync.pull();
+      if (!r.data) return setMsg('Trên Google chưa có bản sao lưu nào.', true);
+      const rep = await store.mergeRemote(r.data);
+      toast(`Đã khôi phục: thêm ${rep.txAdded}, cập nhật ${rep.txUpdated} giao dịch`);
+      setMsg(`Thêm ${rep.txAdded} · cập nhật ${rep.txUpdated} · gỡ ${rep.txRemoved} · hạng mục mới ${rep.catAdded}`);
+      ctx.refresh({ keepScroll: true });
+    } catch (err) { setMsg(err.message, true); }
+  });
+
   $('[data-export]', R).onclick = async () => {
     const data = await store.exportAll();
     const d = new Date().toISOString().slice(0, 10);
     download(`so-chi-tieu-${d}.json`, JSON.stringify(data, null, 1));
+    localStorage.setItem('lastBackupAt', String(Date.now()));
     toast('Đã tạo tệp sao lưu — chọn "Lưu vào Tệp" để giữ lại');
   };
   $('[data-csv]', R).onclick = async () => {

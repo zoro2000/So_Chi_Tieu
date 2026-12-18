@@ -133,6 +133,10 @@ const SEED = `
     }
   });
 
+  await rpc(ws, 'Browser.grantPermissions', {
+    origin: URL_APP.replace(/\/$/, ''),
+    permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'],
+  }).catch(() => {});
   await rpc(ws, 'Runtime.enable', {}, sessionId);
   await rpc(ws, 'Log.enable', {}, sessionId);
   await rpc(ws, 'Page.enable', {}, sessionId);
@@ -238,6 +242,34 @@ const SEED = `
   await sleep(900);
   await shot('5-dark');
   ok('bật được chế độ tối', (await evalJS(`document.documentElement.getAttribute('data-theme')`)) === 'dark');
+
+  // nút ghi biên lai nhanh + luồng dán
+  console.log('\n── ghi biên lai nhanh ──');
+  await evalJS(`window.__app.navigate('overview')`, false); await sleep(900);
+  ok('có nút "Dán biên lai vừa chép"', await evalJS(`!!document.querySelector('[data-act="paste"]')`));
+  ok('có nút "Đọc ảnh chụp màn hình"', await evalJS(`!!document.querySelector('[data-act="photo"]')`));
+
+  const pasteRes = await evalJS(`(async()=>{
+      const SAMPLE = 'VCB: SD TK 007100099 -317,000VND luc 17-12-2026 19:10. SD 2,100,000VND. Ref 91.ND GRAB DI LAM';
+      await navigator.clipboard.writeText(SAMPLE);
+      const cap = await import('./js/capture.js');
+      cap.pasteFlow({});
+      await new Promise(r => setTimeout(r, 1000));
+      const amt = document.querySelector('.receipt .amount')?.textContent || '';
+      const chosen = document.querySelector('.sheet [data-cat][aria-pressed="true"]');
+      const out = {
+        sheet: !!document.querySelector('.sheet'),
+        amount: amt.replace(/\\s+/g, ' ').trim(),
+        guessed: chosen ? chosen.textContent.trim() : null,
+      };
+      document.querySelector('.scrim')?.click();
+      await new Promise(r => setTimeout(r, 600));
+      out.closed = !document.querySelector('.sheet');
+      return out;})()`);
+  ok('dán từ bộ nhớ tạm mở được popup', pasteRes.sheet, JSON.stringify(pasteRes));
+  ok('đọc đúng 317.000 (không lấy số dư)', pasteRes.amount.includes('317.000'), pasteRes.amount);
+  ok('tự đoán hạng mục Đi lại', /Đi lại/.test(pasteRes.guessed || ''), String(pasteRes.guessed));
+  ok('huỷ thì popup đóng lại', pasteRes.closed === true);
 
   // sao lưu / khôi phục / luật tự học / hạng mục
   console.log('\n── dữ liệu ──');

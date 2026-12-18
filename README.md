@@ -136,43 +136,77 @@ Mọi biểu đồ đều có nút **Xem bảng số liệu** — không bao gi�
 
 ---
 
-## 4. Dùng Phím tắt (Shortcuts) của iOS
+## 4. Chụp màn hình xong là vào sổ
 
-**Lưu ý quan trọng:** iOS giữ dữ liệu của app trên Màn hình chính **tách riêng** với
-dữ liệu của cùng trang web mở trong Safari. Phím tắt “Mở URL” sẽ mở bằng Safari, nên
-giao dịch rơi vào kho của Safari chứ không phải kho của app bạn đang dùng hằng ngày.
+### Vì sao không thể tự động 100% chỉ bằng app
 
-Vì vậy:
+iOS **không cho một trang web tự lấy ảnh trong máy** — không API nào làm được.
+Nên cầu nối là app **Phím tắt** của iOS: nó đọc chữ từ ảnh bằng OCR của Apple
+(chính xác hơn OCR trong trình duyệt) rồi đẩy đi.
 
-- **Nếu bạn dùng app trên Màn hình chính (khuyên dùng):** làm Shortcut chỉ tới bước
-  **Sao chép vào bảng tạm**, rồi mở app → **Quét → Dán nội dung** (hoặc bấm nút 📋 ở
-  góc trên Tổng quan). Bộ nhớ tạm dùng chung giữa mọi app nên luôn đúng.
-- **Nếu bạn dùng app thẳng trong Safari:** dùng được deep link `#add?t=...`, app mở lên
-  là hiện ngay popup xác nhận.
+### Cách tốt nhất: Phím tắt → Google Sheet → app (khuyên dùng)
+
+Thiết lập một lần theo [google-apps-script/HUONG-DAN.md](google-apps-script/HUONG-DAN.md).
+Sau đó:
+
+```
+chuyển khoản → chụp màn hình → gõ 2 lần vào lưng máy
+             → biên lai bay thẳng lên Google Sheet của bạn
+             → lúc nào mở app, giao dịch đã nằm sẵn trong sổ
+```
+
+Phím tắt gồm 3 hành động: *Lấy ảnh chụp màn hình mới nhất* → *Trích xuất văn bản từ hình ảnh*
+→ *Nhận nội dung của URL* (POST tới Apps Script). Gán vào **Chạm vào mặt lưng** hoặc
+**Nút tác vụ**. Máy nào có bộ kích hoạt **Ảnh chụp màn hình** trong thẻ Tự động hoá thì
+đặt **Chạy ngay** — khi đó chụp xong là tự gửi, không phải chạm gì cả.
+
+App kéo hộp thư về mỗi lần mở và mỗi lần bạn quay lại app:
+
+- khoản nào **đọc rõ và đoán được hạng mục** → ghi thẳng, không làm phiền;
+- khoản nào **chưa rõ hạng mục** → vẫn ghi nhưng để trống, thẻ *“N giao dịch chưa phân loại”*
+  ở Tổng quan hỏi bạn khi tiện.
+
+Cách này không quan tâm bạn dùng app trong Safari hay trên Màn hình chính — biên lai
+nằm trên Google nên kho nào mở cũng nhận được, và dữ liệu có bản sao lưu sẵn.
+
+### Cách không cần Google: bộ nhớ tạm
+
+Phím tắt chỉ 3 hành động: *Lấy ảnh chụp màn hình mới nhất* → *Trích xuất văn bản từ hình ảnh*
+→ **Sao chép vào bảng tạm**. Rồi mở app bấm nút **Dán biên lai vừa chép** ngay dưới số tổng chi.
+
+### Các cách khác
+
+| Cách | Thao tác | Cần cài |
+|---|---|---|
+| **Không cài gì** | Mở app → **Đọc ảnh chụp màn hình** → ảnh mới nhất nằm đầu danh sách | — |
+| **Trang Chia sẻ** | Chụp màn hình → chạm ảnh thu nhỏ → Chia sẻ → phím tắt | Bật “Hiện trong Trang Chia sẻ” |
+| **Live Text thủ công** | Giữ vào ảnh → **Sao chép văn bản** → mở app → Dán | — |
+| **Tự động theo SMS** | Phím tắt → Tự động hoá → **Tin nhắn chứa** `VND` → gửi lên Google | Chỉ SMS, không đọc được thông báo đẩy |
+| **Deep link (chỉ trong Safari)** | Phím tắt mở `#add?t=…`, popup hiện ngay | Dữ liệu nằm ở kho của Safari |
 
 Hướng dẫn từng bước nằm sẵn trong app ở thẻ **Quét**.
 
-Deep link được hỗ trợ:
+## 5. Dữ liệu của bạn — và cách không bao giờ mất
 
-```
-<địa-chỉ-app>/#add?src=shortcut&t=<toàn bộ văn bản đã trích xuất>
-<địa-chỉ-app>/#add?amount=500000&note=An%20trua&date=2026-12-18T12:30&type=expense
-```
+Sổ nằm trong **IndexedDB** ngay trên iPhone: không máy chủ, không tài khoản, không ai đọc được.
+Ảnh chụp màn hình được xử lý trong máy, không gửi đi đâu.
 
----
+Dữ liệu chỉ nằm một chỗ thì có rủi ro: xoá app, bấm “Xoá dữ liệu trang web” trong Cài đặt Safari,
+hỏng máy, đổi máy. Có ba lớp bảo vệ, dùng được đồng thời:
 
-## 5. Dữ liệu của bạn
+| Lớp | Làm gì | Khôi phục thế nào |
+|---|---|---|
+| **Lưu lâu dài** | App tự xin `navigator.storage.persist()` để iOS không dọn dữ liệu | — |
+| **Đồng bộ Google** | Mỗi thay đổi được đẩy lên một tệp JSON trong Drive của bạn, kèm một tab Sheet để xem bằng mắt | Cài đặt → **Khôi phục từ Google** |
+| **Tệp sao lưu** | Xuất `.json` (khôi phục được) hoặc `.csv` (mở bằng Excel / Numbers) | Cài đặt → **Khôi phục từ tệp sao lưu** |
 
-- Nằm trong **IndexedDB** của trình duyệt, ngay trên iPhone. Không có máy chủ, không ai đọc được.
-- Ảnh chụp màn hình được xử lý trong trang, **không gửi đi đâu**.
-- App tự xin quyền **lưu lâu dài** (`navigator.storage.persist`) để iOS không dọn dữ liệu.
-- **Cài đặt → Sao lưu & khôi phục**: xuất `.json` (khôi phục được) hoặc `.csv` (mở bằng Excel / Numbers).
-  Nên xuất một lần mỗi tháng và cất vào Files / iCloud Drive.
+Đồng bộ Google cũng **xoá bỏ rắc rối Safari vs Màn hình chính**: hai kho tách rời nhưng cùng
+đồng bộ về một nơi, nên mở ở đâu cũng thấy đủ.
 
-Mất dữ liệu khi nào: bạn xoá app khỏi Màn hình chính, hoặc bấm “Xoá dữ liệu trang web”
-trong Cài đặt Safari. Có tệp sao lưu là khôi phục lại được hết.
+Quy tắc hợp nhất khi hai nơi cùng sửa: bản ghi có `updatedAt` mới hơn thì thắng; khoản đã xoá
+để lại “bia mộ” nên **không sống lại**; hạng mục và quy tắc chỉ gộp thêm, không tự xoá.
 
----
+App nhắc bạn xuất tệp sao lưu nếu đã 30 ngày chưa làm.
 
 ## 6. Cấu trúc mã nguồn
 
@@ -191,14 +225,21 @@ Manage_money/
 │   ├── parser.js              ★ bóc tách giao dịch từ text
 │   ├── categories.js          ★ hạng mục + từ khoá + luật tự học
 │   ├── ocr.js                 xử lý ảnh + Tesseract.js
+│   ├── capture.js             luồng ảnh/dán → OCR → popup, dùng chung mọi màn hình
+│   ├── sync.js                ★ đồng bộ Google Sheet / Drive, hợp nhất hai chiều
 │   ├── charts.js              biểu đồ SVG tự viết (không thư viện)
 │   ├── ui.js                  ★ popup chọn hạng mục, form, sheet, toast
 │   └── views/                 5 màn hình
+├── google-apps-script/
+│   ├── Code.gs                ★ script chạy trên tài khoản Google của bạn
+│   └── HUONG-DAN.md           cài trong 5 phút
 └── tools/
     ├── serve.js               máy chủ tĩnh để chạy thử
+    ├── mock-sync.js           máy chủ giả, bắt chước Apps Script để kiểm thử
     ├── make-icons.js          sinh icon PNG (tự ghi file PNG, không thư viện)
     ├── test-parser.js         32 ca kiểm thử bộ bóc tách
     ├── test-ocr.js            kiểm thử OCR thật từ đầu đến cuối
+    ├── test-sync.js           kiểm thử vòng đời: phím tắt → sổ → sao lưu → khôi phục
     └── smoke.js               chạy app trong Chrome, chụp ảnh, bắt lỗi
 ```
 
@@ -212,12 +253,18 @@ Sửa file xong tải lại trang là thấy.
 ```powershell
 npm test             # 32 ca: đọc số tiền VN, bóc tách SMS 8 ngân hàng, đoán hạng mục
 npm run serve        # cửa sổ 1: máy chủ
-node tools/smoke.js  # cửa sổ 2: 31 ca — chạy app thật trong Chrome, chụp ảnh vào .smoke/
+node tools/smoke.js  # cửa sổ 2: 37 ca — chạy app thật trong Chrome, chụp ảnh vào .smoke/
 node tools/test-ocr.js   # OCR thật: vẽ biên lai giả → đọc → bóc tách → đoán hạng mục
+node tools/test-sync.js  # đồng bộ: phím tắt → hộp thư → sổ → Drive → xoá → khôi phục
 ```
 
-Kết quả hiện tại: `npm test` 32/32 đạt, `smoke.js` 31/31 đạt, `test-ocr.js` 5/5 đạt
-(OCR mất ~1,8 giây cho một biên lai).
+Kết quả hiện tại: `npm test` **32/32**, `smoke.js` **37/37**, `test-sync.js` **27/27**,
+`test-ocr.js` **5/5** (OCR mất ~1,8 giây cho một biên lai).
+
+`test-sync.js` tự dựng máy chủ giả đúng giao thức của Apps Script rồi diễn lại trọn vòng đời:
+phím tắt gửi 3 biên lai → app tự ghi, tự phân loại 2 khoản, để trống 1 khoản chưa rõ →
+đẩy sao lưu → xoá một khoản → xoá sạch máy → khôi phục từ “Google” → đúng như trước,
+khoản đã xoá không sống lại.
 
 ---
 
@@ -231,6 +278,7 @@ Kết quả hiện tại: `npm test` 32/32 đạt, `smoke.js` 31/31 đạt, `tes
 | OCR | Tesseract.js | Apache-2.0 | 0 đ |
 | Lưu trữ | IndexedDB của trình duyệt | — | 0 đ |
 | Hosting | GitHub Pages | — | 0 đ |
+| Sao lưu đám mây | Google Apps Script + Drive (tài khoản của bạn) | — | 0 đ |
 
 Tesseract.js là phần **duy nhất** tải từ bên ngoài, và chỉ khi bạn bấm quét ảnh.
 Lần đầu cần mạng (~12 MB gồm dữ liệu tiếng Việt), sau đó service worker lưu lại và
@@ -248,6 +296,10 @@ app sẽ tự ưu tiên bản đó.
   (Live Text của iOS) chính xác hơn hẳn — nên ưu tiên dùng.
 - **iOS không cho đọc thông báo đẩy của app ngân hàng.** Chỉ tự động hoá được theo
   **tin nhắn SMS**. Với thông báo đẩy thì phải chụp màn hình.
-- **Kho dữ liệu Safari và app Màn hình chính tách rời.** Chọn một nơi dùng cố định.
-- **Không đồng bộ nhiều máy.** Muốn chuyển sang máy khác thì xuất `.json` rồi khôi phục.
+- **Kho dữ liệu Safari và app Màn hình chính tách rời.** Bật đồng bộ Google là hết vấn đề;
+  không bật thì chọn một nơi dùng cố định.
+- **Đồng bộ không tức thời.** App kéo hộp thư khi mở và khi bạn quay lại app, không chạy nền
+  (iOS không cho web app chạy nền). Biên lai nằm chờ trên Google tới lúc bạn mở app.
+- **Mã bảo vệ là thứ duy nhất chắn cửa.** Ai có cả URL `/exec` lẫn mã đó đều đọc được sổ.
+  Đặt mã dài, đừng chia sẻ.
 - App không phải tư vấn tài chính; nó chỉ ghi chép và tổng hợp những gì bạn nhập.

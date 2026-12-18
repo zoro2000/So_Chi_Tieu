@@ -1,0 +1,152 @@
+/* ============================================================
+   sync.js — đồng bộ với Google Sheet / Drive của chính bạn,
+   qua một Google Apps Script do bạn tự tạo (miễn phí, không
+   cần tài khoản lập trình viên, không API key).
+
+   Luồng:
+     Phím tắt iOS  ──POST text──►  Apps Script  ──►  tab "HopThuDen"
+     App           ──GET pull──►   lấy hộp thư + bản sao lưu
+     App           ──POST push──►  ghi lại toàn bộ sổ vào Drive + Sheet
+
+   Vì sao qua Apps Script: nó chạy bằng chính tài khoản Google của bạn,
+   nên không phải đăng nhập OAuth trong app, không phải tạo API key,
+   và cả Phím tắt lẫn app đều gọi được cùng một địa chỉ.
+   ============================================================ */
+
+import * as store from './store.js';
+
+const TIMEOUT = 25000;
+
+/* ---------------- cấu hình ---------------- */
+export function cfg() {
+  return store.state.settings.sync || { url: '', token: '', auto: true, lastAt: 0, lastErr: '' };
+}
+export const isOn = () => !!(cfg().url && cfg().token);
+
+export async function saveCfg(patch) {
+  await store.savePrefs({ sync: { ...cfg(), ...patch } });
+}
+
+/** https ở thật; cho phép http://localhost khi chạy thử trên máy */
+export function isAllowedUrl(url) {
+  return /^https:\/\/\S+$/i.test(url)
+      || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/\S*$/i.test(url);
+}
+
+/* ---------------- gọi mạng ---------------- */
+function withTimeout(ms) {
+  const c = new AbortController();
+  const t = setTimeout(() => c.abort(), ms);
+  return { signal: c.signal, done: () => clearTimeout(t) };
+}
+
+async function call(payload, { method = 'POST' } = {}) {
+  const { url, token } = cfg();
+  if (!url || !token) throw new Error('Chưa cài đặt đồng bộ.');
+  if (!isAllowedUrl(url)) throw new Error('Địa chỉ đồng bộ phải bắt đầu bằng https://');
+
+  const t = withTimeout(TIMEOUT);
+  let res;
+  try {
+    if (method === 'GET') {
+      const q = new URLSearchParams({ ...payload, token });
+      res = await fetch(url + (url.includes('?') ? '&' : '?') + q.toString(),
+        { method: 'GET', signal: t.signal, redirect: 'follow' });
+    } else {
+      // Content-Type text/plain để tránh preflight CORS — Apps Script không trả lời OPTIONS.
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ ...payload, token }),
+        signal: t.signal,
+        redirect: 'follow',
+      });
+    }
+  } catch (err) {
+    throw new Error(err.name === 'AbortError'
+      ? 'Google không trả lời (quá 25 giây).'
+      : 'Không kết nối được tới Google. Kiểm tra mạng và địa chỉ đồng bộ.');
+  } finally { t.done(); }
+
+  const text = await res.text();
+  let data;
+  try { data = JSON.parse(text); }
+  catch {
+    if (/accounts\.google\.com|Sign in|Đăng nhập/i.test(text)) {
+      throw new Error('Apps Script đang yêu cầu đăng nhập. Hãy triển khai lại với quyền truy cập "Bất kỳ ai".');
+    }
+    throw new Error('Google trả về dữ liệu lạ (' + res.status + '). Kiểm tra lại địa chỉ /exec.');
+  }
+  if (!data.ok) throw new Error(data.error || 'Apps Script báo lỗi.');
+  return data;
+}
+
+/* ---------------- các thao tác ---------------- */
+
+/** Kiểm tra kết nối */
+export const ping = () => call({ action: 'ping' }, { method: 'GET' });
+
+/** Lấy bản sao lưu + hộp thư đến từ Google */
+export const pull = () => call({ action: 'pull' }, { method: 'GET' });
+
+/** Đẩy toàn bộ sổ lên Google */
+export async function push() {
+  const data = await store.exportAll();
+  const r = await call({ action: 'push', data });
+  await saveCfg({ lastAt: Date.now(), lastErr: '' });
+  return r;
+}
+
+/** Đánh dấu các mục trong hộp thư đã xử lý xong */
+export const ack = (ids) => call({ action: 'ack', ids });
+
+/** Gửi một đoạn text vào hộp thư (dùng để thử phím tắt ngay trong app) */
+export const sendInbox = (text, src = 'app') => call({ action: 'inbox', text, src });
+
+/**
+ * Đồng bộ đầy đủ: kéo về → hợp nhất → đẩy lên.
+ * @returns {Promise<{merged:object, inbox:Array, pushed:boolean}>}
+ */
+export async function syncNow({ silent = false } = {}) {
+  try {
+    const remote = await pull();
+    let merged = null;
+    if (remote.data && remote.data.app === 'so-chi-tieu') {
+      merged = await store.mergeRemote(remote.data);
+    }
+    await push();
+    await saveCfg({ lastAt: Date.now(), lastErr: '' });
+    return { merged, inbox: remote.inbox || [], pushed: true };
+  } catch (err) {
+    await saveCfg({ lastErr: err.message });
+    if (!silent) throw err;
+    console.warn('Đồng bộ:', err.message);
+    return { merged: null, inbox: [], pushed: false, error: err.message };
+  }
+}
+
+/* ---------------- đẩy tự động, có hãm ---------------- */
+let timer = null;
+let lastHash = '';
+
+export function schedulePush(delay = 6000) {
+  if (!isOn() || !cfg().auto) return;
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    try {
+      const data = await store.exportAll();
+      const h = String(data.transactions.length) + ':' +
+        data.transactions.reduce((a, t) => a + (t.updatedAt || 0), 0) + ':' +
+        data.categories.length + ':' + (data.tombstones?.length || 0);
+      if (h === lastHash) return;          // chưa có gì đổi
+      await call({ action: 'push', data });
+      lastHash = h;
+      await saveCfg({ lastAt: Date.now(), lastErr: '' });
+    } catch (err) {
+      await saveCfg({ lastErr: err.message });
+      console.warn('Đẩy dữ liệu lên Google thất bại:', err.message);
+    }
+  }, delay);
+}
+
+export function resetHash() { lastHash = ''; }

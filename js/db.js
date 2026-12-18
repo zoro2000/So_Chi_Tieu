@@ -3,13 +3,14 @@
    ============================================================ */
 
 const DB_NAME = 'so-chi-tieu';
-const DB_VER  = 1;
+const DB_VER  = 2;
 
 export const STORE = {
   tx: 'transactions',
   cat: 'categories',
   rule: 'rules',
   setting: 'settings',
+  tomb: 'tombstones',      // bản ghi đã xoá — để đồng bộ không "hồi sinh" chúng
 };
 
 let _db = null;
@@ -38,6 +39,9 @@ export function open() {
       }
       if (!db.objectStoreNames.contains(STORE.setting)) {
         db.createObjectStore(STORE.setting, { keyPath: 'k' });
+      }
+      if (!db.objectStoreNames.contains(STORE.tomb)) {
+        db.createObjectStore(STORE.tomb, { keyPath: 'key' });   // key = "tx:<id>" / "cat:<id>"
       }
       void e;
     };

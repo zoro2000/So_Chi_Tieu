@@ -15,6 +15,33 @@ export function toast(msg, ms = 2600) {
   setTimeout(() => t.remove(), ms);
 }
 
+/* ---------------- lớp phủ tiến trình ---------------- */
+/** Hộp tiến trình chặn thao tác, dùng khi OCR chạy từ bất kỳ màn hình nào. */
+export function progressOverlay(title = 'Đang xử lý') {
+  const root = document.getElementById('sheet-root');
+  const scrim = el('<div class="scrim" role="presentation"></div>');
+  const box = el(`<div class="prog-box" role="status" aria-live="polite">
+      <div class="prog-title">${esc(title)}</div>
+      <div class="progress"><i style="width:4%"></i></div>
+      <div class="prog-sub">Đang chuẩn bị…</div>
+    </div>`);
+  root.append(scrim, box);
+  document.body.style.overflow = 'hidden';
+  requestAnimationFrame(() => { scrim.classList.add('in'); box.classList.add('in'); });
+  let closed = false;
+  return {
+    set(pct, text) {
+      box.querySelector('.progress i').style.width = Math.round(Math.max(0.04, pct) * 100) + '%';
+      if (text) box.querySelector('.prog-sub').textContent = text;
+    },
+    close() {
+      if (closed) return; closed = true;
+      scrim.classList.remove('in'); box.classList.remove('in');
+      setTimeout(() => { scrim.remove(); box.remove(); if (openCount <= 0) document.body.style.overflow = ''; }, 250);
+    },
+  };
+}
+
 /* ---------------- sheet ---------------- */
 let openCount = 0;
 

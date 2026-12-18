@@ -4,9 +4,10 @@
 
 import * as ocr from '../ocr.js';
 import { parseAll } from '../parser.js';
-import { reviewQueue, txSheet, toast } from '../ui.js';
+import { txSheet, toast } from '../ui.js';
 import { esc, fmtVND } from '../util.js';
 import * as store from '../store.js';
+import { ocrImages, reviewText, resultMessage, pickPhotos } from '../capture.js';
 
 const IC = {
   cam:  '<svg viewBox="0 0 24 24"><path d="M9 4l-1.5 2H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V8a2 2 0 00-2-2h-3.5L15 4zm3 5a5 5 0 110 10 5 5 0 010-10zm0 2a3 3 0 100 6 3 3 0 000-6z"/></svg>',
@@ -59,68 +60,124 @@ export async function render(ctx) {
     </section>
 
     <section class="card">
-      <div class="card-head"><h2 class="card-title">Tự động hoá trên iPhone</h2></div>
-      <p class="card-sub">Dùng app <b>Phím tắt</b> có sẵn của iOS — miễn phí, không cần cài gì thêm.</p>
+      <div class="card-head"><h2 class="card-title">Chụp màn hình là ghi được ngay</h2></div>
+      <p class="card-sub">Dùng app <b>Phím tắt</b> có sẵn của iOS — miễn phí, không cài gì thêm.</p>
 
       <div class="card" style="margin:0 0 12px;background:var(--surface-2);border:0">
         <div class="tiny" style="line-height:1.6">
-          <b>Quan trọng:</b> iOS giữ dữ liệu của app trên Màn hình chính <b>tách riêng</b> với Safari.
-          Phím tắt mở liên kết thì iOS mở bằng Safari, nên giao dịch sẽ rơi vào kho của Safari chứ không
-          phải kho của app bạn đang dùng. Vì vậy <b>Cách 1</b> (chép vào bộ nhớ tạm) là cách chắc chắn nhất.
+          iOS không cho một trang web tự lấy ảnh trong máy. Nên <b>Phím tắt</b> sẽ đọc chữ từ ảnh
+          chụp màn hình giúp bạn, rồi gửi đi — hoặc <b>lên Google Sheet của bạn</b> (cách 1, app tự
+          nhận và sao lưu luôn), hoặc <b>vào bộ nhớ tạm</b> (cách 2, không cần cài gì trên Google).
         </div>
       </div>
 
       <details class="faq" open>
-        <summary>Cách 1 — Chép văn bản rồi dán vào app (chắc chắn nhất)</summary>
+        <summary>Cách 1 — Gửi thẳng lên Google Sheet của bạn ⭐ tốt nhất</summary>
         <div class="body">
+          <p>Biên lai bay thẳng lên Google ngay khi bạn chụp màn hình. Mở app lúc nào thì giao dịch
+            đã nằm sẵn trong sổ — và <b>đã có bản sao lưu</b>, mất máy vẫn lấy lại được.</p>
           <ol>
-            <li>Mở app <b>Phím tắt</b> → <b>+</b> → đặt tên “Chép biên lai”.</li>
-            <li>Bấm nút <b>i</b> → bật <b>Hiện trong Trang Chia sẻ</b> → đầu vào chọn <b>Hình ảnh</b>.</li>
-            <li>Thêm hành động <b>Trích xuất văn bản từ hình ảnh</b> (đầu vào: Đầu vào phím tắt).</li>
-            <li>Thêm hành động <b>Sao chép vào bảng tạm</b>.</li>
+            <li>Cài một lần theo tệp <code>google-apps-script/HUONG-DAN.md</code> trong thư mục mã nguồn
+              (khoảng 5 phút), rồi dán địa chỉ vào <b>Cài đặt → Đồng bộ Google</b>.</li>
+            <li>Phím tắt → <b>+</b> → đặt tên <b>“Ghi chi tiêu”</b>, thêm 3 hành động:
+              <ol type="a">
+                <li><b>Lấy ảnh chụp màn hình mới nhất</b> — số lượng <code>1</code></li>
+                <li><b>Trích xuất văn bản từ hình ảnh</b></li>
+                <li><b>Nhận nội dung của URL</b> — dán địa chỉ <code>/exec</code>, phương thức
+                  <b>POST</b>, phần thân <b>JSON</b> với 3 trường:
+                  <code>token</code> = mã bảo vệ, <code>action</code> = <code>inbox</code>,
+                  <code>text</code> = biến <b>Văn bản</b>.</li>
+              </ol>
+            </li>
+            <li>Gán vào <b>Chạm vào mặt lưng</b> như cách 2 bên dưới.</li>
           </ol>
-          <p>Dùng: chụp màn hình biên lai → Ảnh → nút Chia sẻ → <b>Chép biên lai</b> → mở app này →
-          thẻ <b>Quét</b> → <b>Dán nội dung</b>. Chữ do iOS trích xuất chính xác hơn OCR trong app.</p>
+          <p class="tiny">Khoản nào đọc rõ và đoán được hạng mục thì app ghi thẳng, không hỏi.
+            Khoản nào chưa rõ vẫn được ghi nhưng để trống hạng mục, và thẻ “chưa phân loại” ở
+            Tổng quan sẽ hỏi bạn khi tiện.</p>
+          <p class="tiny">Cách này không quan tâm bạn mở app trong Safari hay trên Màn hình chính —
+            biên lai nằm trên Google nên kho nào cũng nhận được.</p>
         </div>
       </details>
 
       <details class="faq">
-        <summary>Cách 2 — Tự động chép khi có SMS biến động số dư</summary>
+        <summary>Cách 2 — Chép vào bộ nhớ tạm (không cần cài gì trên Google)</summary>
         <div class="body">
+          <p><b>Tạo phím tắt</b> — Phím tắt → <b>+</b> → đặt tên “Chép biên lai”, thêm đúng 3 hành động:</p>
           <ol>
-            <li>Phím tắt → thẻ <b>Tự động hoá</b> → <b>+</b> → <b>Tin nhắn</b>.</li>
-            <li>Chọn <b>Tin nhắn chứa</b> và nhập <code>VND</code> (hoặc tên ngân hàng của bạn).</li>
-            <li>Chọn <b>Chạy ngay</b>, tắt <b>Thông báo khi chạy</b>.</li>
-            <li>Thêm hành động <b>Sao chép vào bảng tạm</b> với biến <b>Nội dung tin nhắn</b>.</li>
+            <li><b>Lấy ảnh chụp màn hình mới nhất</b> (Get Latest Screenshots) — đặt số lượng là <b>1</b>.</li>
+            <li><b>Trích xuất văn bản từ hình ảnh</b> (Extract Text from Image).</li>
+            <li><b>Sao chép vào bảng tạm</b> (Copy to Clipboard).</li>
           </ol>
-          <p class="tiny">iOS chỉ cho tự động hoá theo <b>tin nhắn SMS</b>, không đọc được thông báo đẩy của app ngân hàng.
-          Muốn ghi nhiều tin nhắn một lúc thì dùng hành động <b>Thêm vào biến</b> rồi chép cả cụm.</p>
+          <p><b>Gán vào mặt lưng</b> — Cài đặt → <b>Trợ năng</b> → <b>Cảm ứng</b> → <b>Chạm vào mặt lưng</b>
+             → <b>Chạm hai lần</b> → chọn “Chép biên lai”.</p>
+          <p><b>Dùng:</b> chuyển khoản xong → chụp màn hình → gõ hai lần vào lưng máy →
+             mở app → bấm <b>Dán biên lai vừa chép</b>. Popup hiện ra với số tiền, ngày, nội dung đã điền sẵn.</p>
+          <p class="tiny">iPhone 15 Pro trở lên: gán vào <b>Nút tác vụ</b> cho nhanh hơn nữa.</p>
         </div>
       </details>
 
       <details class="faq">
-        <summary>Cách 3 — Mở thẳng app bằng liên kết (chỉ khi bạn dùng app trong Safari)</summary>
+        <summary>Cách 3 — Tự chạy ngay khi vừa chụp màn hình</summary>
         <div class="body">
-          <p>Nếu bạn <b>không</b> thêm app vào Màn hình chính mà dùng thẳng trong Safari, Phím tắt có thể
-          mở app kèm sẵn dữ liệu:</p>
+          <p>Một số phiên bản iOS mới có bộ kích hoạt theo ảnh chụp màn hình. Kiểm tra nhanh:
+             Phím tắt → thẻ <b>Tự động hoá</b> → <b>+</b> → kéo tìm mục
+             <b>Ảnh chụp màn hình</b> (Screenshot).</p>
+          <p><b>Nếu có:</b> chọn nó → <b>Chạy ngay</b> (tắt “Thông báo khi chạy”) → thêm hai hành động
+             <b>Trích xuất văn bản từ hình ảnh</b> và <b>Sao chép vào bảng tạm</b>.
+             Từ đó chỉ cần chụp màn hình, mở app, bấm <b>Dán biên lai vừa chép</b>.</p>
+          <p><b>Nếu không có:</b> dùng Cách 1, kết quả y hệt, chỉ thêm một cú gõ vào lưng máy.</p>
+        </div>
+      </details>
+
+      <details class="faq">
+        <summary>Cách 4 — Chia sẻ thẳng từ ảnh (không cần cài gì)</summary>
+        <div class="body">
+          <p>Trong phím tắt ở Cách 1, bấm nút <b>i</b> → bật <b>Hiện trong Trang Chia sẻ</b> →
+             loại đầu vào chọn <b>Hình ảnh</b>, và đổi hành động đầu tiên thành
+             <b>Đầu vào phím tắt</b> thay cho “Lấy ảnh chụp màn hình mới nhất”.</p>
+          <p>Dùng: chụp màn hình → chạm vào ảnh thu nhỏ hiện ở góc dưới → nút <b>Chia sẻ</b> →
+             chọn <b>Chép biên lai</b>.</p>
+        </div>
+      </details>
+
+      <details class="faq">
+        <summary>Cách 5 — Hoàn toàn tự động (chỉ khi dùng app trong Safari)</summary>
+        <div class="body">
+          <p>Nếu bạn <b>không</b> thêm app vào Màn hình chính mà mở thẳng trong Safari thì phím tắt
+             có thể mở sẵn app kèm dữ liệu, không phải bấm dán:</p>
           <ol>
-            <li>Thêm <b>Trích xuất văn bản từ hình ảnh</b>.</li>
-            <li>Thêm hành động <b>URL</b>:<br>
+            <li><b>Lấy ảnh chụp màn hình mới nhất</b> (hoặc đầu vào từ Trang Chia sẻ).</li>
+            <li><b>Trích xuất văn bản từ hình ảnh</b>.</li>
+            <li>Hành động <b>URL</b>:<br>
               <code>${esc(location.origin + location.pathname)}#add?src=shortcut&amp;t=</code>
-              rồi chèn biến <b>Văn bản</b> vào ngay sau dấu <code>=</code>.</li>
-            <li>Thêm <b>Mở URL</b>.</li>
+              rồi chèn biến <b>Văn bản</b> ngay sau dấu <code>=</code>.</li>
+            <li><b>Mở URL</b>.</li>
           </ol>
-          <p>App sẽ mở lên và hiện ngay popup xác nhận + chọn hạng mục.</p>
+          <p class="tiny"><b>Đánh đổi:</b> iOS giữ dữ liệu của Safari tách riêng với app trên Màn hình chính,
+             và Safari có thể dọn dữ liệu của trang nếu bạn bỏ không dùng nhiều ngày.
+             Chọn một nơi dùng cố định, và nhớ xuất tệp sao lưu định kỳ.</p>
         </div>
       </details>
 
       <details class="faq">
-        <summary>Nhập nhanh bằng giọng nói / Nút tác vụ</summary>
+        <summary>Cách 6 — Tự chép khi có SMS biến động số dư</summary>
         <div class="body">
-          <p>Phím tắt gồm <b>Hỏi để nhập</b> (số tiền) + <b>Hỏi để nhập</b> (ghi chú), rồi <b>Mở URL</b>:</p>
-          <code>${esc(location.origin + location.pathname)}#add?amount=[số tiền]&amp;note=[ghi chú]</code>
-          <p>Gán vào <b>Nút tác vụ</b>, <b>Chạm vào mặt lưng</b> hoặc gọi “Hey Siri, thêm chi tiêu”.
-          (Cũng chỉ dùng được khi app chạy trong Safari — xem lưu ý ở trên.)</p>
+          <ol>
+            <li>Phím tắt → <b>Tự động hoá</b> → <b>+</b> → <b>Tin nhắn</b>.</li>
+            <li><b>Tin nhắn chứa</b> → nhập <code>VND</code> hoặc tên ngân hàng của bạn.</li>
+            <li>Chọn <b>Chạy ngay</b>, tắt <b>Thông báo khi chạy</b>.</li>
+            <li>Thêm <b>Sao chép vào bảng tạm</b> với biến <b>Nội dung tin nhắn</b>.</li>
+          </ol>
+          <p class="tiny">iOS chỉ tự động hoá được theo <b>tin nhắn SMS</b>, không đọc được thông báo đẩy
+             của app ngân hàng — với thông báo đẩy thì vẫn phải chụp màn hình.</p>
+        </div>
+      </details>
+
+      <details class="faq">
+        <summary>Không muốn cài gì cả</summary>
+        <div class="body">
+          <p>Mở app → bấm <b>Đọc ảnh chụp màn hình</b> ở màn hình Tổng quan →
+             ảnh vừa chụp nằm ngay đầu danh sách → chọn. App tự đọc và hỏi hạng mục.</p>
         </div>
       </details>
 
@@ -130,7 +187,7 @@ export async function render(ctx) {
           <ul>
             <li><code>#add?t=&lt;toàn bộ văn bản&gt;</code> — app tự bóc tách.</li>
             <li><code>#add?amount=500000&amp;note=An%20trua&amp;date=2026-12-18T12:30&amp;type=expense</code></li>
-            <li><code>type</code>: <code>expense</code> (chi) hoặc <code>income</code> (thu).</li>
+            <li><code>#paste</code> — mở app và nhắc bấm nút dán.</li>
           </ul>
         </div>
       </details>
@@ -161,7 +218,7 @@ export async function render(ctx) {
     if (!ocr.isAvailable() && !window.Tesseract) {
       toast('Lần đầu dùng OCR cần có mạng để tải bộ nhận dạng. Hãy dùng "Dán nội dung" khi offline.');
     }
-    fileInput.click();
+    pickPhotos().then(runFiles);
   };
   R.querySelector('[data-m="manual"]').onclick = async () => { if (await txSheet()) ctx.go('overview'); };
   R.querySelector('[data-m="paste"]').onclick = async () => {
@@ -174,38 +231,34 @@ export async function render(ctx) {
     resultBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
-  fileInput.onchange = async () => {
-    const files = [...(fileInput.files || [])];
-    fileInput.value = '';
-    if (!files.length) return;
-
-    const texts = [];
+  const runFiles = async (files) => {
+    if (!files?.length) return;
     try {
-      for (let i = 0; i < files.length; i++) {
-        setProgress(0.05, files.length > 1 ? `Ảnh ${i + 1}/${files.length} — đang xử lý…` : 'Đang xử lý ảnh…');
-        const res = await ocr.recognize(files[i], {
-          lang: store.state.settings.ocrLang || 'vie+eng',
-          onProgress: ({ pct, text }) => setProgress((i + pct) / files.length, text),
-        });
-        texts.push(res.text);
-        if (res.canvas) {
-          pcanvas.hidden = false;
-          pcanvas.width = res.canvas.width; pcanvas.height = res.canvas.height;
-          pcanvas.getContext('2d').drawImage(res.canvas, 0, 0);
-        }
+      setProgress(0.05, 'Đang xử lý ảnh…');
+      const res = await ocrImages(files, {
+        lang: store.state.settings.ocrLang || 'vie+eng',
+        onProgress: ({ pct, text }) => setProgress(pct, text),
+      });
+      if (res.canvas) {
+        pcanvas.hidden = false;
+        pcanvas.width = res.canvas.width; pcanvas.height = res.canvas.height;
+        pcanvas.getContext('2d').drawImage(res.canvas, 0, 0);
       }
+      prog.hidden = true;
+      lastText = res.text;
+      resultBox.hidden = false;
+      rawBox.value = lastText;
+      await analyse(lastText);
     } catch (err) {
       prog.hidden = true;
       console.error(err);
       toast('Không đọc được ảnh: ' + (err?.message || 'lỗi không rõ') + '. Thử cách “Dán nội dung”.');
-      return;
     }
-    prog.hidden = true;
-
-    lastText = texts.join('\n\n');
-    resultBox.hidden = false;
-    rawBox.value = lastText;
-    await analyse(lastText);
+  };
+  fileInput.onchange = () => {
+    const files = [...(fileInput.files || [])];
+    fileInput.value = '';
+    runFiles(files);
   };
 
   R.querySelector('[data-reparse]').onclick = async () => {
@@ -249,52 +302,11 @@ export async function render(ctx) {
       </div>`;
 
     foundBox.querySelector('[data-confirm]').onclick = async () => {
-      const res = await reviewQueue(found.map(f => ({ ...f, source: 'ocr' })));
-      const parts = [];
-      if (res.saved) parts.push(`đã lưu ${res.saved}`);
-      if (res.dup) parts.push(`bỏ ${res.dup} trùng`);
-      if (res.skipped) parts.push(`bỏ qua ${res.skipped}`);
-      toast(parts.length ? 'Kết quả: ' + parts.join(', ') : 'Không lưu giao dịch nào');
+      const res = await reviewText(text, 'ocr');
+      toast(resultMessage(res));
       if (res.saved) ctx.go('overview');
     };
   }
 }
 
-/** Dùng cho deep link từ Shortcuts: xử lý ngay khi app mở */
-export async function handleIncomingText(text, source = 'shortcut') {
-  const found = parseAll(text);
-  if (!found.length) {
-    toast('Không tìm thấy số tiền trong nội dung nhận được.');
-    return { saved: 0 };
-  }
-  return await reviewQueue(found.map(f => ({ ...f, source })));
-}
 
-/**
- * Dán nhanh từ bộ nhớ tạm — dùng cho nút 📋 ở thanh tiêu đề.
- * Đây là đường đi chắc chắn nhất trên iPhone vì bộ nhớ tạm dùng chung
- * giữa Phím tắt, Safari và app trên Màn hình chính.
- */
-export async function pasteFlow(ctx) {
-  const text = await ocr.readClipboard();
-  if (!text || !text.trim()) {
-    toast('Bộ nhớ tạm trống. Hãy sao chép nội dung chuyển khoản trước.');
-    ctx.go('scan');
-    return;
-  }
-  const found = parseAll(text);
-  if (!found.length) {
-    toast('Không thấy số tiền trong nội dung đã sao chép.');
-    ctx.go('scan');
-    return;
-  }
-  const res = await reviewQueue(found.map(f => ({ ...f, source: 'paste' })));
-  if (res.saved) { toast(`Đã lưu ${res.saved} giao dịch`); ctx.refresh(); }
-  else if (res.dup) toast('Giao dịch này đã được ghi trước đó.');
-}
-
-/** App đang chạy ở chế độ toàn màn hình (đã thêm vào Màn hình chính) chưa? */
-export function isStandalone() {
-  return window.navigator.standalone === true
-      || window.matchMedia('(display-mode: standalone)').matches;
-}

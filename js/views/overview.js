@@ -7,7 +7,7 @@ import { assignSlots } from '../categories.js';
 import { columnChart, donutChart, donutLegend, dataTable, vizBlock, rankBars } from '../charts.js';
 import { fmtVND, fmtShort, fmtNum, fmtPct, monthLabel, addMonths, monthKey, esc, daysInMonth, dayLabel } from '../util.js';
 import { txSheet, reviewQueue, toast } from '../ui.js';
-import { pasteFlow, isStandalone } from './scan.js';
+import { pasteFlow, photoFlow, isStandalone } from '../capture.js';
 
 const ARROW_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5l7 8h-4v6h-6v-6H5z"/></svg>';
 const ARROW_DN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19l-7-8h4V5h6v6h4z"/></svg>';
@@ -71,6 +71,19 @@ export async function render(ctx) {
       </div>
     </div>`;
 
+  /* ---------- 1b. Ghi biên lai: hai nút lớn, bấm một lần là xong ---------- */
+  const quick = `
+    <div class="quick">
+      <button type="button" class="primary" data-act="paste">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2V3h8zm-6 2v2h4V6zM7 11h10v2H7zm0 4h7v2H7z"/></svg>
+        Dán biên lai vừa chép
+      </button>
+      <button type="button" data-act="photo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l-1.5 2H4a2 2 0 00-2 2v10a2 2 0 002 2h16a2 2 0 002-2V8a2 2 0 00-2-2h-3.5L15 4zm3 5a5 5 0 110 10 5 5 0 010-10zm0 2a3 3 0 100 6 3 3 0 000-6z"/></svg>
+        Đọc ảnh chụp màn hình
+      </button>
+    </div>`;
+
   /* ---------- 2. Ô số liệu ---------- */
   const today = new Date();
   const isCurrent = mk === monthKey(today);
@@ -98,6 +111,21 @@ export async function render(ctx) {
         để dùng cố định, hoặc chuyển dữ liệu qua mục Sao lưu trong Cài đặt.
       </p>
       <button class="btn ghost sm" data-act="hidetip">Đã hiểu, ẩn đi</button>
+    </div>` : '';
+
+  /* ---------- 2c. Nhắc sao lưu ---------- */
+  const lastBk = Number(localStorage.getItem('lastBackupAt') || 0);
+  const daysSince = lastBk ? Math.floor((Date.now() - lastBk) / 864e5) : null;
+  const needBackup = lastBk === 0 ? s.count >= 15 : daysSince >= 30;
+  const backupTip = needBackup ? `
+    <div class="card">
+      <div class="row-between">
+        <div style="min-width:0">
+          <div class="card-title">${lastBk ? `Đã ${daysSince} ngày chưa sao lưu` : 'Chưa sao lưu lần nào'}</div>
+          <div class="tiny muted" style="margin-top:2px">Xuất một tệp và cất vào Files cho chắc.</div>
+        </div>
+        <button class="btn sm ghost" data-act="backup" style="flex:none">Sao lưu</button>
+      </div>
     </div>` : '';
 
   /* ---------- 3. Nhắc phân loại ---------- */
@@ -215,12 +243,21 @@ export async function render(ctx) {
       Bấm nút <b>Quét</b> ở thanh dưới để chụp màn hình biên lai chuyển khoản,
       hoặc dấu <b>+</b> để nhập tay.</div></div>`;
 
-  ctx.setHTML(hero + tiles + installTip + todo + budgetCard + donutCard + monthsCard + daysCard + topCard + recentCard);
+  ctx.setHTML(hero + quick + tiles + installTip + backupTip + todo + budgetCard + donutCard + monthsCard + daysCard + topCard + recentCard);
 
   /* ---------- sự kiện ---------- */
   ctx.on('[data-act="add"]', async () => { if (await txSheet()) ctx.refresh(); });
   ctx.on('[data-act="all"]', () => ctx.go('tx'));
   ctx.on('[data-act="paste"]', () => pasteFlow(ctx));
+  ctx.on('[data-act="photo"]', () => photoFlow(ctx));
+  ctx.on('[data-act="backup"]', async () => {
+    const { download } = await import('../util.js');
+    const data = await store.exportAll();
+    download(`so-chi-tieu-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(data, null, 1));
+    localStorage.setItem('lastBackupAt', String(Date.now()));
+    toast('Đã tạo tệp sao lưu — chọn "Lưu vào Tệp" để giữ lại');
+    ctx.refresh({ keepScroll: true });
+  });
   ctx.on('[data-act="hidetip"]', () => { localStorage.setItem('hideInstallTip', '1'); ctx.refresh({ keepScroll: true }); });
   ctx.on('[data-act="classify"]', async () => {
     const list = (await store.txOfMonth(mk)).filter(t => t.type === 'expense' && !t.categoryId);

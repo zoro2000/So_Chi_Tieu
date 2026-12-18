@@ -1,0 +1,154 @@
+/* ============================================================
+   test-sync.js — kiểm thử toàn bộ vòng đời dữ liệu với Google:
+
+     Phím tắt ─► hộp thư ─► app tự ghi ─► đẩy sao lưu lên
+     xoá giao dịch ─► đồng bộ ─► không sống lại
+     mất sạch máy ─► khôi phục ─► đủ như cũ
+
+   Dùng tools/mock-sync.js thay cho Apps Script (giao thức y hệt).
+   Chạy:  node tools/test-sync.js
+   ============================================================ */
+
+import { spawn } from 'node:child_process';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { launch, sleep } from './cdp.js';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const WEB_PORT = 8107;
+const SYNC_PORT = 8111;
+const TOKEN = 'token-thu-nghiem-123456789';
+const SYNC_URL = `http://127.0.0.1:${SYNC_PORT}/exec`;
+
+let pass = 0; const problems = [];
+const ok = (name, cond, detail = '') => {
+  if (cond) { pass++; console.log(`  ✓ ${name}`); }
+  else { problems.push(name); console.log(`  ✗ ${name}${detail ? ' — ' + detail : ''}`); }
+};
+
+/** gọi máy chủ giả giống hệt cách Phím tắt iOS gọi */
+async function callSync(payload) {
+  const r = await fetch(SYNC_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: TOKEN, ...payload }),
+  });
+  return r.json();
+}
+
+const web = spawn(process.execPath, [resolve(ROOT, 'tools/serve.js'), String(WEB_PORT)], { stdio: 'ignore' });
+const mock = spawn(process.execPath, [resolve(ROOT, 'tools/mock-sync.js'), String(SYNC_PORT), TOKEN], { stdio: 'ignore' });
+const stopAll = () => { web.kill(); mock.kill(); };
+
+const SMS_1 = 'VCB: SD TK 0071000123456 -250,000VND luc 18-12-2026 12:04. SD 4,812,000VND. Ref 073821.ND CHUYEN TIEN AN TRUA CONG TY';
+const SMS_2 = 'MBBank|TK 0901234567|GD: -1,850,000VND 18/12/26 09:12|So du: 12,044,500VND|ND: THANH TOAN TIEN DIEN THANG 12 EVN';
+const SMS_3 = 'ACB: TK 123456789 -2,000,000VND 16/12/2026 15:00. SD 3,000,000VND. ND: CK';
+
+let B;
+try {
+  await sleep(1500);
+
+  /* ---------- máy chủ giả sống chưa ---------- */
+  console.log('\n── máy chủ giả (thay cho Apps Script) ──');
+  const p0 = await callSync({ action: 'ping' });
+  ok('ping được', p0.ok === true, JSON.stringify(p0));
+  const bad = await fetch(SYNC_URL, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: 'sai', action: 'ping' }),
+  }).then(r => r.json());
+  ok('token sai thì bị từ chối', bad.ok === false);
+
+  /* ---------- mở app, bật đồng bộ ---------- */
+  B = await launch({ port: 9301, profile: 'sync' });
+  await B.go(`http://localhost:${WEB_PORT}/`);
+  ok('app khởi động', await B.ev('!!window.__app'));
+
+  await B.ev(`window.__app.store.savePrefs({ sync: { url: ${JSON.stringify(SYNC_URL)}, token: ${JSON.stringify(TOKEN)}, auto: true }, autoSaveConfident: true })`);
+  ok('app nhận cấu hình đồng bộ', await B.ev('window.__app.sync.isOn()'));
+  const ping = await B.ev('window.__app.sync.ping()');
+  ok('app ping tới "Google" được (CORS ổn)', ping.ok === true, JSON.stringify(ping));
+
+  /* ---------- Phím tắt gửi biên lai vào hộp thư ---------- */
+  console.log('\n── phím tắt gửi biên lai ──');
+  const i1 = await callSync({ action: 'inbox', text: SMS_1, src: 'shortcut' });
+  const i2 = await callSync({ action: 'inbox', text: SMS_2, src: 'shortcut' });
+  const i3 = await callSync({ action: 'inbox', text: SMS_3, src: 'shortcut' });
+  ok('3 biên lai vào hộp thư', i1.ok && i2.ok && i3.ok);
+  ok('hộp thư báo 3 mục đang chờ', (await callSync({ action: 'ping' })).inboxCho === 3);
+
+  /* ---------- app kéo về và tự ghi ---------- */
+  const run = await B.ev('window.__app.runSync({ silent: false })');
+  ok('app nhận đủ 3 giao dịch', run?.ingested?.saved === 3, JSON.stringify(run?.ingested));
+  ok('2 khoản đọc rõ được tự phân loại', run?.ingested?.needCategory === 1, JSON.stringify(run?.ingested));
+
+  const state = await B.ev(`(async()=>{const S=window.__app.store; const all=await S.allTx();
+      const f=all.find(t=>t.amount===250000), d=all.find(t=>t.amount===1850000), c=all.find(t=>t.amount===2000000);
+      return { n: all.length,
+        anTrua: f ? S.catName(f.categoryId) : null,
+        tienDien: d ? S.catName(d.categoryId) : null,
+        ckChuaRo: c ? c.categoryId : 'KHONG_CO',
+        nguon: f ? f.source : null };})()`);
+  ok('số tiền đọc đúng, không lấy nhầm số dư', state.n === 3, JSON.stringify(state));
+  ok('"an trua" vào hạng mục Ăn uống', state.anTrua === 'Ăn uống', String(state.anTrua));
+  ok('"tien dien" vào Điện nước & Internet', /Điện nước/.test(state.tienDien || ''), String(state.tienDien));
+  ok('"CK" để trống hạng mục chờ hỏi', state.ckChuaRo === null, String(state.ckChuaRo));
+  ok('ghi nhận nguồn là phím tắt', state.nguon === 'shortcut');
+
+  ok('hộp thư đã được đánh dấu xong', (await callSync({ action: 'ping' })).inboxCho === 0);
+  ok('không nhận lại khi đồng bộ lần hai',
+    (await B.ev('window.__app.runSync({ silent: true })'))?.ingested == null);
+
+  /* ---------- sao lưu đã lên "Drive" ---------- */
+  console.log('\n── sao lưu lên Drive ──');
+  await B.ev('window.__app.sync.push()');
+  const pulled = await callSync({ action: 'pull' });
+  ok('bản sao lưu có đủ 3 giao dịch', pulled.data?.transactions?.length === 3, String(pulled.data?.transactions?.length));
+  ok('bản sao lưu không chứa URL/mã đồng bộ', pulled.data?.settings?.sync === undefined);
+
+  /* ---------- xoá rồi đồng bộ: không được sống lại ---------- */
+  console.log('\n── xoá giao dịch ──');
+  await B.ev(`(async()=>{const S=window.__app.store; const all=await S.allTx();
+      await S.deleteTx(all.find(t=>t.amount===250000).id);})()`);
+  await B.ev('window.__app.sync.push()');
+  await B.ev('window.__app.runSync({ silent: true })');
+  const afterDel = await B.ev('(async()=>(await window.__app.store.allTx()).length)()');
+  ok('xoá xong còn 2 giao dịch', afterDel === 2, String(afterDel));
+  ok('đồng bộ không làm nó sống lại', afterDel === 2);
+
+  /* ---------- mất sạch dữ liệu rồi khôi phục ---------- */
+  console.log('\n── mất máy → khôi phục ──');
+  await B.ev(`(async()=>{const db = await import('./js/db.js'); await db.wipe();
+      window.__app.store.state.txCache.clear(); await window.__app.store.init();})()`);
+  const wiped = await B.ev('(async()=>(await window.__app.store.allTx()).length)()');
+  ok('đã xoá sạch dữ liệu trên máy', wiped === 0);
+
+  await B.ev(`window.__app.store.savePrefs({ sync: { url: ${JSON.stringify(SYNC_URL)}, token: ${JSON.stringify(TOKEN)}, auto: true } })`);
+  const restored = await B.ev(`(async()=>{const S=window.__app.store;
+      const r = await window.__app.sync.pull();
+      const rep = await S.mergeRemote(r.data);
+      const all = await S.allTx();
+      return { rep, n: all.length, ten: all.map(t => S.catName(t.categoryId)).sort() };})()`);
+  ok('khôi phục đủ 2 giao dịch còn lại', restored.n === 2, JSON.stringify(restored));
+  ok('khoản đã xoá không trở về', !restored.ten.includes('Ăn uống'), JSON.stringify(restored.ten));
+  ok('hạng mục cũng về theo', restored.ten.some(x => /Điện nước/.test(x)), JSON.stringify(restored.ten));
+
+  /* ---------- lỗi mạng không làm hỏng app ---------- */
+  console.log('\n── chịu lỗi ──');
+  await B.ev(`window.__app.store.savePrefs({ sync: { url: 'https://127.0.0.1:9/exec', token: 'x', auto: true } })`);
+  const failed = await B.ev('window.__app.sync.syncNow({ silent: true })');
+  ok('mất mạng thì báo lỗi êm, không ném ngoại lệ', failed?.pushed === false && !!failed?.error, JSON.stringify(failed));
+  ok('app vẫn hoạt động sau lỗi', (await B.ev('(async()=>(await window.__app.store.allTx()).length)()')) === 2);
+
+  const errs = B.logs.filter(l => !/favicon|sw\.js|vibrate/i.test(l));
+  ok('không có ngoại lệ JavaScript', errs.length === 0, errs.slice(0, 3).join(' | '));
+
+} catch (err) {
+  console.error('\n💥', err.message);
+  problems.push('ngoại lệ: ' + err.message);
+} finally {
+  await B?.close();
+  stopAll();
+}
+
+console.log(`\n${problems.length ? '❌' : '✅'}  ${pass} đạt${problems.length ? `, ${problems.length} lỗi:\n   - ` + problems.join('\n   - ') : ''}\n`);
+process.exit(problems.length ? 1 : 0);

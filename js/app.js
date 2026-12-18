@@ -11,6 +11,8 @@ import { parseDeepLink } from './parser.js';
 import * as Overview from './views/overview.js';
 import * as Transactions from './views/transactions.js';
 import * as Scan from './views/scan.js';
+import { handleIncomingText, ingestTexts, ingestMessage } from './capture.js';
+import * as sync from './sync.js';
 import * as Reports from './views/reports.js';
 import * as Settings from './views/settings.js';
 
@@ -121,6 +123,19 @@ function applyTheme() {
 /* ---------------- deep link từ Shortcuts ---------------- */
 async function handleHash() {
   const h = location.hash;
+
+  // #paste — phím tắt mở app rồi bạn bấm một lần để dán (iOS bắt buộc có thao tác tay)
+  if (h === '#paste') {
+    history.replaceState(null, '', location.pathname + location.search);
+    navigate('overview');
+    setTimeout(() => {
+      const b = document.querySelector('[data-act="paste"]');
+      if (b) { b.scrollIntoView({ block: 'center' }); b.focus?.(); }
+      toast('Bấm “Dán biên lai vừa chép” để ghi vào sổ.');
+    }, 400);
+    return true;
+  }
+
   if (!h || !h.startsWith('#add')) return false;
 
   const link = parseDeepLink(h);
@@ -128,7 +143,7 @@ async function handleHash() {
   if (!link) { toast('Liên kết không hợp lệ.'); return false; }
 
   if (link.kind === 'text') {
-    const res = await Scan.handleIncomingText(link.text, link.source);
+    const res = await handleIncomingText(link.text, link.source);
     if (res?.saved) {
       toast(`Đã lưu ${res.saved} giao dịch`);
       navigate('overview');
@@ -152,6 +167,44 @@ async function handleHash() {
     navigate('overview');
   }
   return true;
+}
+
+/* ---------------- đồng bộ Google ---------------- */
+let lastSyncAt = 0;
+let syncing = false;
+
+/**
+ * Kéo hộp thư + bản sao lưu từ Google về, ghi các biên lai mới vào sổ,
+ * rồi đẩy toàn bộ sổ lên lại.
+ */
+export async function runSync({ silent = true, throttle = 0 } = {}) {
+  if (!sync.isOn() || syncing) return null;
+  if (throttle && Date.now() - lastSyncAt < throttle) return null;
+  syncing = true;
+  try {
+    const r = await sync.syncNow({ silent });
+    if (r.error) { if (!silent) toast('Đồng bộ lỗi: ' + r.error); return r; }
+
+    let ing = null;
+    if (r.inbox?.length) {
+      ing = await ingestTexts(r.inbox.map(i => i.text), {
+        source: 'shortcut',
+        autoSave: store.state.settings.autoSaveConfident !== false,
+      });
+      await sync.ack(r.inbox.map(i => i.id)).catch(() => {});
+      if (ing.saved || ing.dup) toast(ingestMessage(ing));
+      sync.resetHash();
+      sync.schedulePush(1500);
+    } else if (!silent) {
+      toast('Đã đồng bộ. Hộp thư trống.');
+    }
+
+    lastSyncAt = Date.now();
+    if (ing?.saved || r.merged?.txAdded || r.merged?.txUpdated || r.merged?.txRemoved) await paint();
+    return { ...r, ingested: ing };
+  } finally {
+    syncing = false;
+  }
 }
 
 /* ---------------- khởi động ---------------- */
@@ -187,8 +240,8 @@ async function boot() {
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
 
-  // dữ liệu thay đổi ở nơi khác -> vẽ lại
-  store.onChange(() => { /* các view tự gọi refresh khi cần */ });
+  // dữ liệu đổi -> hẹn giờ đẩy lên Google (nếu đã bật đồng bộ)
+  store.onChange(() => sync.schedulePush());
 
   window.addEventListener('hashchange', handleHash);
 
@@ -198,6 +251,12 @@ async function boot() {
 
   document.getElementById('splash')?.classList.add('gone');
   setTimeout(() => document.getElementById('splash')?.remove(), 400);
+
+  // Hộp thư từ Phím tắt + sao lưu đám mây
+  runSync({ silent: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') runSync({ silent: true, throttle: 45000 });
+  });
 
   // xin quyền lưu lâu dài (chống Safari dọn dẹp dữ liệu)
   try {
@@ -215,4 +274,4 @@ async function boot() {
 boot();
 
 // tiện cho việc gỡ lỗi trong Safari Web Inspector
-window.__app = { app, store, ctx, navigate };
+window.__app = { app, store, ctx, navigate, sync, runSync };

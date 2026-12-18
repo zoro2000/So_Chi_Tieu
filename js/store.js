@@ -71,6 +71,7 @@ export async function deleteCategory(id) {
     await db.putMany(STORE.tx, affected);
   }
   await db.del(STORE.cat, id);
+  await db.put(STORE.tomb, { key: 'cat:' + id, id, kind: 'cat', deletedAt: Date.now() });
   state.categories = state.categories.filter(x => x.id !== id);
   state.rules = state.rules.filter(r => r.categoryId !== id);
   state.txCache.clear();
@@ -151,6 +152,7 @@ export async function updateTx(t) {
 }
 export async function deleteTx(id) {
   await db.del(STORE.tx, id);
+  await db.put(STORE.tomb, { key: 'tx:' + id, id, kind: 'tx', deletedAt: Date.now() });
   state.txCache.clear();
   emit();
 }
@@ -329,12 +331,87 @@ export async function search({ text = '', type = null, categoryId = null, from =
 /* ---------------- xuất / nhập dữ liệu ---------------- */
 export async function exportAll() {
   return {
-    app: 'so-chi-tieu', version: 1, exportedAt: new Date().toISOString(),
-    settings: state.settings,
+    app: 'so-chi-tieu', version: 2,
+    exportedAt: new Date().toISOString(),
+    deviceId: await deviceId(),
+    settings: { ...state.settings, sync: undefined },   // không xuất URL/mã đồng bộ
     categories: await db.all(STORE.cat),
     rules: await db.all(STORE.rule),
     transactions: await db.all(STORE.tx),
+    tombstones: await db.all(STORE.tomb),
   };
+}
+
+/** Mã thiết bị, chỉ dùng để phân biệt máy nào ghi sau cùng */
+export async function deviceId() {
+  let id = await db.getSetting('deviceId', null);
+  if (!id) { id = uid('dev'); await db.setSetting('deviceId', id); }
+  return id;
+}
+
+/* ============================================================
+   HỢP NHẤT DỮ LIỆU TỪ ĐÁM MÂY
+   Quy tắc: cùng id thì bản ghi có updatedAt mới hơn thắng;
+   bản ghi đã bị xoá (có bia mộ mới hơn) thì không sống lại.
+   ============================================================ */
+export async function mergeRemote(remote) {
+  if (!remote || remote.app !== 'so-chi-tieu') throw new Error('Dữ liệu trên Google không đúng định dạng.');
+
+  // gộp bia mộ hai bên
+  const localTombs = await db.all(STORE.tomb);
+  const tombMap = new Map(localTombs.map(t => [t.key, t]));
+  for (const t of (remote.tombstones || [])) {
+    const cur = tombMap.get(t.key);
+    if (!cur || t.deletedAt > cur.deletedAt) tombMap.set(t.key, t);
+  }
+  const newTombs = [...tombMap.values()].filter(t => !localTombs.some(l => l.key === t.key && l.deletedAt >= t.deletedAt));
+  if (newTombs.length) await db.putMany(STORE.tomb, newTombs);
+  const deadAt = kind => id => tombMap.get(kind + ':' + id)?.deletedAt ?? 0;
+
+  const report = { txAdded: 0, txUpdated: 0, txRemoved: 0, catAdded: 0, ruleAdded: 0 };
+
+  /* ----- giao dịch ----- */
+  const localTx = await db.all(STORE.tx);
+  const byId = new Map(localTx.map(t => [t.id, t]));
+  const toPut = [];
+  for (const r of (remote.transactions || [])) {
+    if (!r?.id) continue;
+    if ((r.updatedAt || 0) <= deadAt('tx')(r.id)) continue;        // đã xoá ở nơi khác
+    const cur = byId.get(r.id);
+    if (!cur) { toPut.push(makeTx({ ...r, direction: r.type })); report.txAdded++; }
+    else if ((r.updatedAt || 0) > (cur.updatedAt || 0)) { toPut.push(makeTx({ ...r, direction: r.type })); report.txUpdated++; }
+  }
+  if (toPut.length) await db.putMany(STORE.tx, toPut);
+
+  // xoá cục bộ những bản ghi có bia mộ mới hơn
+  for (const t of localTx) {
+    if ((t.updatedAt || 0) <= deadAt('tx')(t.id) && deadAt('tx')(t.id) > 0) {
+      await db.del(STORE.tx, t.id); report.txRemoved++;
+    }
+  }
+
+  /* ----- hạng mục ----- */
+  const localCats = await db.all(STORE.cat);
+  const catById = new Map(localCats.map(c => [c.id, c]));
+  const catPut = [];
+  for (const r of (remote.categories || [])) {
+    if (!r?.id) continue;
+    if (deadAt('cat')(r.id) > 0) continue;
+    if (!catById.has(r.id)) { catPut.push(r); report.catAdded++; }
+  }
+  if (catPut.length) await db.putMany(STORE.cat, catPut);
+
+  /* ----- luật tự học ----- */
+  const localRules = await db.all(STORE.rule);
+  const ruleKeys = new Set(localRules.map(r => r.key));
+  const rulePut = (remote.rules || []).filter(r => r?.key && !ruleKeys.has(r.key));
+  if (rulePut.length) { await db.putMany(STORE.rule, rulePut); report.ruleAdded = rulePut.length; }
+
+  state.txCache.clear();
+  state.categories = (await db.all(STORE.cat)).sort((a, b) => a.order - b.order);
+  state.rules = await db.all(STORE.rule);
+  emit();
+  return report;
 }
 
 export async function importAll(data, { merge = true } = {}) {
@@ -342,6 +419,7 @@ export async function importAll(data, { merge = true } = {}) {
   if (!merge) await db.wipe();
   if (data.categories?.length) await db.putMany(STORE.cat, data.categories);
   if (data.rules?.length) await db.putMany(STORE.rule, data.rules);
+  if (data.tombstones?.length) await db.putMany(STORE.tomb, data.tombstones);
 
   let added = 0, skipped = 0;
   if (data.transactions?.length) {

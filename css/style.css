@@ -335,6 +335,29 @@ textarea.input { min-height: 80px; resize: vertical; line-height: 1.45; }
 .badge.warn { background: color-mix(in srgb, var(--warning) 22%, transparent); color: #7a5600; }
 :root[data-theme="dark"] .badge.warn, :root:where(:not([data-theme="light"])) .badge.warn { color: var(--warning); }
 
+.prog-box {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -46%) scale(.96);
+  z-index: 62; width: min(320px, calc(100vw - 48px));
+  background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--radius);
+  padding: 20px; box-shadow: 0 12px 48px rgba(0,0,0,.28);
+  opacity: 0; transition: opacity .2s ease, transform .2s ease;
+}
+.prog-box.in { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.prog-box .prog-title { font-size: 15.5px; font-weight: 650; }
+.prog-box .prog-sub { color: var(--text-2); font-size: 12.5px; margin-top: 9px; min-height: 2.6em; line-height: 1.35; }
+
+/* thẻ thao tác nhanh ở đầu Tổng quan */
+.quick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.quick button {
+  display: grid; justify-items: center; gap: 7px; padding: 15px 10px; border-radius: 13px;
+  background: var(--surface-2); border: 1px solid var(--hairline);
+  font-size: 13.5px; font-weight: 600; line-height: 1.3; text-align: center; min-height: 86px;
+}
+.quick button:active { background: var(--accent-soft); }
+.quick button svg { width: 24px; height: 24px; fill: var(--accent); }
+.quick button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+.quick button.primary svg { fill: #fff; }
+
 /* ---------------- toast ---------------- */
 .toast-root {
   position: fixed; left: 0; right: 0; bottom: calc(var(--tabbar-h) + var(--safe-b) + 12px);

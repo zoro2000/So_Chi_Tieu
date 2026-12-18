@@ -1,0 +1,151 @@
+# Nối app với Google Sheet / Drive của bạn
+
+Làm một lần, mất khoảng 5 phút. Sau đó:
+
+- **Phím tắt iOS gửi thẳng biên lai lên Google** ngay khi bạn chụp màn hình —
+  không cần bộ nhớ tạm, không phụ thuộc Safari hay app Màn hình chính.
+- **App tự kéo về** mỗi lần mở, tự ghi khoản nào đọc rõ, hỏi hạng mục khoản nào chưa rõ.
+- **Toàn bộ sổ được sao lưu** thành một tệp JSON trong Drive của bạn. Mất máy, đổi máy,
+  lỡ xoá app — cài lại rồi bấm **Khôi phục từ Google** là đủ như cũ.
+- Một tab **GiaoDich** trong Sheet để bạn tự xem, lọc, vẽ biểu đồ bằng Google Sheets nếu thích.
+
+Tất cả chạy bằng tài khoản Google của chính bạn. Không API key, không OAuth trong app,
+không tốn tiền.
+
+---
+
+## Bước 1 — Tạo Google Sheet
+
+Vào [sheets.new](https://sheets.new), đặt tên bảng là **Sổ Chi Tiêu**.
+
+## Bước 2 — Dán mã nguồn
+
+Menu **Tiện ích mở rộng** (Extensions) → **Apps Script**.
+Xoá hết nội dung mẫu, dán toàn bộ nội dung tệp [`Code.gs`](Code.gs) vào.
+
+## Bước 3 — Đặt mã bảo vệ
+
+Sửa dòng gần đầu tệp:
+
+```js
+var TOKEN = 'doi-chuoi-nay-thanh-cua-rieng-ban-1234';
+```
+
+Thay bằng một chuỗi **dài, ngẫu nhiên** của riêng bạn (≥ 20 ký tự, chữ lẫn số).
+Ví dụ `so-chi-tieu-7fK2mQx9Zb4Lp1Rn`. Ghi lại, lát nữa cần dán vào app.
+
+Bấm **Lưu** (biểu tượng đĩa mềm).
+
+## Bước 4 — Triển khai
+
+**Triển khai** (Deploy) → **Tài nguyên triển khai mới** (New deployment)
+
+| Mục | Chọn |
+|---|---|
+| Loại | **Ứng dụng web** (Web app) |
+| Thực thi với tư cách | **Tôi** (Me) |
+| Ai có quyền truy cập | **Bất kỳ ai** (Anyone) |
+
+→ **Triển khai** → **Cấp quyền truy cập** → chọn tài khoản Google của bạn →
+màn hình cảnh báo "Google chưa xác minh ứng dụng này" → **Nâng cao** (Advanced) →
+**Đi tới … (không an toàn)** → **Cho phép**.
+
+> Cảnh báo đó là bình thường: đây là script **của chính bạn**, Google chỉ nhắc vì nó
+> chưa qua quy trình xét duyệt công khai. Nó chỉ đụng tới đúng bảng tính này và một
+> tệp sao lưu trong Drive của bạn.
+
+Chép **URL ứng dụng web**, dạng:
+
+```
+https://script.google.com/macros/s/AKfycb..................../exec
+```
+
+## Bước 5 — Dán vào app
+
+Mở app → **Cài đặt** → **Đồng bộ Google** → dán URL và mã bảo vệ →
+**Kiểm tra kết nối**. Báo "Kết nối tốt" là xong.
+
+## Bước 6 — Phím tắt gửi biên lai lên Google
+
+Phím tắt → `+` → tên **"Ghi chi tiêu"**, 3 hành động:
+
+1. **Lấy ảnh chụp màn hình mới nhất** (Get Latest Screenshots) — số lượng `1`
+2. **Trích xuất văn bản từ hình ảnh** (Extract Text from Image)
+3. **Nhận nội dung của URL** (Get Contents of URL)
+   - URL: dán URL `/exec` ở bước 4
+   - Phương thức: **POST**
+   - Phần thân yêu cầu: **JSON**, thêm 3 trường:
+
+     | Khoá | Loại | Giá trị |
+     |---|---|---|
+     | `token` | Văn bản | mã bảo vệ ở bước 3 |
+     | `action` | Văn bản | `inbox` |
+     | `text` | Văn bản | biến **Văn bản** (kết quả bước 2) |
+
+Gán vào **Chạm vào mặt lưng** (Cài đặt → Trợ năng → Cảm ứng → Chạm vào mặt lưng →
+Chạm hai lần), hoặc **Nút tác vụ** trên iPhone 15 Pro trở lên.
+Máy nào có bộ kích hoạt **Ảnh chụp màn hình** trong thẻ Tự động hoá thì gắn vào đó,
+đặt **Chạy ngay** — khi ấy chụp màn hình xong là tự gửi, không phải làm gì thêm.
+
+**Dùng hằng ngày:**
+
+```
+chuyển khoản → chụp màn hình → gõ 2 lần vào lưng máy   (hoặc tự động)
+             → lúc nào rảnh mở app → giao dịch đã nằm sẵn trong sổ
+```
+
+---
+
+## Kiểm tra nhanh
+
+Trong trình soạn thảo Apps Script, chọn hàm **`kiemTra`** ở ô chọn hàm rồi bấm ▶.
+Không báo lỗi, và tab **HopThuDen** xuất hiện một dòng thử → cài đúng.
+
+Trong app, bấm **Đồng bộ ngay** → dòng thử đó biến thành một giao dịch *Ăn uống*.
+
+---
+
+## Những điều nên biết
+
+**Bảo mật.** Ai có **cả** URL lẫn mã bảo vệ đều đọc và ghi được sổ chi tiêu của bạn.
+URL dài và khó đoán, mã bảo vệ do bạn đặt — nhưng đừng đăng chúng lên đâu cả,
+và đừng dùng mã ngắn. Dữ liệu nằm trong Drive của bạn, Google là nơi lưu, app không
+gửi đi đâu khác.
+
+**Đổi mã nguồn thì phải triển khai lại.** Apps Script giữ nguyên phiên bản cũ ở URL cũ.
+Sửa `Code.gs` xong: **Triển khai → Quản lý tài nguyên triển khai → ✏️ → Phiên bản: Mới → Triển khai**.
+URL không đổi.
+
+**Hộp thư tự dọn.** Tab `HopThuDen` giữ tối đa 500 dòng, cũ nhất bị xoá dần. Các dòng
+đã xử lý được đánh dấu `xong` nên không bao giờ bị ghi trùng.
+
+**Xung đột giữa hai máy.** Bản ghi nào có `updatedAt` mới hơn thì thắng. Khoản đã xoá
+có "bia mộ" nên không sống lại khi đồng bộ. Chỉ hạng mục và quy tắc là gộp thêm,
+không bao giờ bị xoá tự động.
+
+**Giới hạn miễn phí.** Apps Script cho tài khoản Gmail thường: khoảng 20.000 lần gọi/ngày
+và 90 phút chạy/ngày. Ghi vài chục giao dịch một ngày thì không bao giờ chạm tới.
+
+**Nếu không muốn dùng Google.** App vẫn chạy bình thường không cần phần này —
+chỉ cần nhớ xuất tệp `.json` ở **Cài đặt → Sao lưu vào tệp** mỗi tháng.
+
+---
+
+## Giao thức (nếu bạn muốn tự nối thứ khác vào)
+
+Mọi yêu cầu đều kèm `token`.
+
+| Hành động | Cách gọi | Trả về |
+|---|---|---|
+| `ping` | GET `?action=ping&token=…` | tình trạng, số mục chờ |
+| `pull` | GET `?action=pull&token=…` | `{data, inbox[]}` |
+| `push` | POST `{action:'push', token, data}` | `{saved}` |
+| `inbox` | POST `{action:'inbox', token, text, src}` | `{id}` |
+| `ack` | POST `{action:'ack', token, ids:[…]}` | `{updated}` |
+
+App gửi POST với `Content-Type: text/plain` để tránh preflight CORS
+(Apps Script không trả lời OPTIONS). Phím tắt dùng `application/json` cũng được
+vì nó không phải trình duyệt.
+
+Muốn thử giao thức mà chưa cài Google: chạy `node tools/mock-sync.js`,
+nó dựng một máy chủ giả y hệt ở `http://127.0.0.1:8111/exec`.
