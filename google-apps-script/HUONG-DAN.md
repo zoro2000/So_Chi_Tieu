@@ -7,7 +7,8 @@ Làm một lần, mất khoảng 5 phút. Sau đó:
 - **App tự kéo về** mỗi lần mở, tự ghi khoản nào đọc rõ, hỏi hạng mục khoản nào chưa rõ.
 - **Toàn bộ sổ được sao lưu** thành một tệp JSON trong Drive của bạn. Mất máy, đổi máy,
   lỡ xoá app — cài lại rồi bấm **Khôi phục từ Google** là đủ như cũ.
-- Một tab **GiaoDich** trong Sheet để bạn tự xem, lọc, vẽ biểu đồ bằng Google Sheets nếu thích.
+- Một tab **GiaoDich** trong Sheet để bạn tự xem, lọc, vẽ biểu đồ bằng Google Sheets nếu thích —
+  và **xoá cả một hàng ở đó là xoá hẳn giao dịch đó khỏi app**.
 
 Tất cả chạy bằng tài khoản Google của chính bạn. Không API key, không OAuth trong app,
 không tốn tiền.
@@ -119,6 +120,19 @@ URL không đổi.
 **Hộp thư tự dọn.** Tab `HopThuDen` giữ tối đa 500 dòng, cũ nhất bị xoá dần. Các dòng
 đã xử lý được đánh dấu `xong` nên không bao giờ bị ghi trùng.
 
+**Xoá hàng trong tab GiaoDich = xoá giao dịch.** Lần đồng bộ sau, app đối chiếu cột `id`
+của tab này với bản sao lưu; hàng nào biến mất thì giao dịch tương ứng bị xoá và được ghi
+"bia mộ" nên không sống lại. Có hai chốt an toàn:
+
+- Tab trống hoặc chưa từng được ghi → app **không xoá gì**, vì không phân biệt được
+  "bạn xoá hết" với "bảng tính hỏng".
+- Mất quá nhiều (trên 3 dòng **và** trên 20% tổng số) → app **không tự xoá**. Nó hoãn cả
+  việc đẩy dữ liệu lên để khỏi ghi đè lên thao tác của bạn, rồi hỏi lại khi bạn bấm
+  **Cài đặt → Đồng bộ ngay**. Lỡ tay thì cứ Ctrl+Z trong Google Sheet là xong.
+
+**Sửa ô trong tab GiaoDich thì không có tác dụng.** Mỗi lần đồng bộ, tab này bị ghi đè
+toàn bộ từ bản sao lưu. Muốn sửa số tiền, hạng mục hay ghi chú thì sửa trong app.
+
 **Xung đột giữa hai máy.** Bản ghi nào có `updatedAt` mới hơn thì thắng. Khoản đã xoá
 có "bia mộ" nên không sống lại khi đồng bộ. Chỉ hạng mục và quy tắc là gộp thêm,
 không bao giờ bị xoá tự động.
@@ -138,7 +152,7 @@ Mọi yêu cầu đều kèm `token`.
 | Hành động | Cách gọi | Trả về |
 |---|---|---|
 | `ping` | GET `?action=ping&token=…` | tình trạng, số mục chờ |
-| `pull` | GET `?action=pull&token=…` | `{data, inbox[]}` |
+| `pull` | GET `?action=pull&token=…` | `{data, inbox[], deleted:{ids,mirrorRows,backupRows}}` |
 | `push` | POST `{action:'push', token, data}` | `{saved}` |
 | `inbox` | POST `{action:'inbox', token, text, src}` | `{id}` |
 | `ack` | POST `{action:'ack', token, ids:[…]}` | `{updated}` |

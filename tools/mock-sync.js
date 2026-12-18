@@ -10,7 +10,7 @@ import { createServer } from 'node:http';
 const PORT = Number(process.argv[2]) || 8111;
 const TOKEN = process.argv[3] || 'token-thu-nghiem-123456789';
 
-const db = { backup: null, inbox: [] };
+const db = { backup: null, inbox: [], mirror: [] };   // mirror = cột id của tab GiaoDich
 let seq = 0;
 
 const send = (res, obj) => {
@@ -38,16 +38,25 @@ function handle(req, res, params) {
         capNhatLuc: db.backup?.exportedAt || null,
       });
 
-    case 'pull':
+    case 'pull': {
+      const txs = db.backup?.transactions || [];
+      const present = new Set(db.mirror);
       return send(res, {
         ok: true, data: db.backup,
         inbox: pending().map(({ id, at, src, text }) => ({ id, at, src, text })),
+        deleted: {
+          ids: db.mirror.length ? txs.filter(t => !present.has(t.id)).map(t => t.id) : [],
+          mirrorRows: db.mirror.length,
+          backupRows: txs.length,
+        },
       });
+    }
 
     case 'push': {
       const d = params.data;
       if (!d || d.app !== 'so-chi-tieu') return send(res, { ok: false, error: 'Dữ liệu không đúng định dạng.' });
       db.backup = d;
+      db.mirror = (d.transactions || []).map(t => t.id);   // tab GiaoDich bị ghi đè toàn bộ
       return send(res, { ok: true, saved: (d.transactions || []).length });
     }
 
@@ -65,6 +74,19 @@ function handle(req, res, params) {
       for (const it of db.inbox) if (want.has(it.id) && it.status !== 'xong') { it.status = 'xong'; n++; }
       return send(res, { ok: true, updated: n });
     }
+
+    // chỉ dùng cho kiểm thử: giả lập người dùng xoá hàng trong Google Sheet
+    case '__xoaHang': {
+      const want = new Set((params.ids || []).map(String));
+      const before = db.mirror.length;
+      db.mirror = db.mirror.filter(id => !want.has(id));
+      return send(res, { ok: true, removed: before - db.mirror.length, mirrorRows: db.mirror.length });
+    }
+
+    // giả lập bảng tính hỏng / lỡ tay xoá sạch
+    case '__xoaSach':
+      db.mirror = [];
+      return send(res, { ok: true, mirrorRows: 0 });
 
     default:
       return send(res, { ok: false, error: 'Hành động không hợp lệ: ' + params.action });

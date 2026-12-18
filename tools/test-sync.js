@@ -115,6 +115,57 @@ try {
   ok('xoá xong còn 2 giao dịch', afterDel === 2, String(afterDel));
   ok('đồng bộ không làm nó sống lại', afterDel === 2);
 
+  /* ---------- xoá hàng ngay trong Google Sheet ---------- */
+  console.log('\n── xoá hàng trong Google Sheet ──');
+  const goc = await B.ev('(async()=>(await window.__app.store.allTx()).map(t=>t.id))()');
+  const mau = await B.ev(`(async()=>{const S=window.__app.store; const ids=[];
+      for (let i=0;i<10;i++) ids.push((await S.addTx({amount:(i+1)*10000,direction:'out',
+        ts:Date.now()-i*86400000,content:'MAU '+i,categoryId:'c_food',source:'manual'})).id);
+      return ids;})()`);
+  await B.ev('window.__app.sync.push()');
+  ok('đã dựng sổ 12 giao dịch để thử',
+     (await B.ev('(async()=>(await window.__app.store.allTx()).length)()')) === 12);
+
+  // người dùng xoá 2 hàng trong bảng tính
+  const hai = mau.slice(0, 2);
+  ok('bảng tính còn 10 hàng',
+     (await callSync({ action: '__xoaHang', ids: hai })).mirrorRows === 10);
+
+  const r2 = await B.ev('window.__app.runSync({ silent: true })');
+  ok('app xoá theo đúng 2 giao dịch', r2?.removed === 2, JSON.stringify({ removed: r2?.removed }));
+  ok('sổ còn 10 giao dịch', (await B.ev('(async()=>(await window.__app.store.allTx()).length)()')) === 10);
+  ok('bản sao lưu cũng còn 10', (await callSync({ action: 'ping' })).giaoDichDaLuu === 10);
+  ok('đồng bộ lại không xoá thêm',
+     (await B.ev('window.__app.runSync({ silent: true })'))?.removed === 0);
+  ok('khoản đã xoá không mọc lại', await B.ev(`(async()=>{
+      const all = await window.__app.store.allTx();
+      return !all.some(t => ${JSON.stringify(hai)}.includes(t.id));})()`));
+
+  /* ---------- chốt an toàn ---------- */
+  console.log('\n── chốt an toàn ──');
+  await callSync({ action: '__xoaSach' });
+  const rEmpty = await B.ev('window.__app.runSync({ silent: true })');
+  ok('bảng tính trống thì KHÔNG xoá gì', rEmpty?.removed === 0, JSON.stringify({ removed: rEmpty?.removed }));
+  ok('sổ vẫn còn 10 giao dịch', (await B.ev('(async()=>(await window.__app.store.allTx()).length)()')) === 10);
+
+  await B.ev('window.__app.sync.push()');            // dựng lại bản chiếu
+  const tam = mau.slice(2);                          // 8 dòng mẫu còn lại
+  await callSync({ action: '__xoaHang', ids: tam });
+  const rMany = await B.ev('window.__app.runSync({ silent: true })');
+  ok('mất 8/10 dòng thì chạy ngầm KHÔNG tự xoá', rMany?.removed === 0, JSON.stringify({ removed: rMany?.removed }));
+  ok('sổ vẫn nguyên 10 giao dịch', (await B.ev('(async()=>(await window.__app.store.allTx()).length)()')) === 10);
+  ok('hoãn đẩy lên, không ghi đè bảng tính', rMany?.held === true, JSON.stringify({ held: rMany?.held }));
+  ok('vẫn báo lại ở lần sau, không bỏ quên',
+     (await B.ev('window.__app.sync.pull()'))?.deleted?.ids?.length === 8);
+
+  // dọn 10 dòng mẫu, trả sổ về đúng 2 giao dịch gốc
+  await B.ev(`(async()=>{const S=window.__app.store;
+      for (const id of ${JSON.stringify(mau)}) await S.deleteTx(id).catch(()=>{});})()`);
+  await B.ev('window.__app.sync.push()');
+  ok('dọn xong còn đúng 2 giao dịch gốc', await B.ev(`(async()=>{
+      const all = await window.__app.store.allTx();
+      return all.length === 2 && all.every(t => ${JSON.stringify(goc)}.includes(t.id));})()`));
+
   /* ---------- mất sạch dữ liệu rồi khôi phục ---------- */
   console.log('\n── mất máy → khôi phục ──');
   await B.ev(`(async()=>{const db = await import('./js/db.js'); await db.wipe();

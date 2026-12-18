@@ -33,6 +33,7 @@ var BACKUP_FILE = 'so-chi-tieu-backup.json';
 var TAB_INBOX   = 'HopThuDen';
 var TAB_TX      = 'GiaoDich';
 var MAX_INBOX   = 500;
+var COL_ID      = 10;   // cột 'id' trong tab GiaoDich
 
 /* ============================================================
    Điểm vào
@@ -98,7 +99,39 @@ function doPing() {
 }
 
 function doPull() {
-  return { ok: true, data: readBackup(), inbox: readInbox() };
+  var backup = readBackup();
+  return { ok: true, data: backup, inbox: readInbox(), deleted: missingFromMirror(backup) };
+}
+
+/**
+ * Những giao dịch có trong bản sao lưu nhưng KHÔNG còn trong tab GiaoDich
+ * — tức là người dùng đã xoá hàng đó bằng tay trong bảng tính.
+ *
+ * Chỉ báo cáo sự thật; app mới là nơi quyết định có xoá hay không, vì nó
+ * có chốt an toàn và có chỗ để hỏi lại người dùng.
+ */
+function missingFromMirror(backup) {
+  var out = { ids: [], mirrorRows: 0, backupRows: 0 };
+  if (!backup || !backup.transactions || !backup.transactions.length) return out;
+  out.backupRows = backup.transactions.length;
+
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TAB_TX);
+  if (!sh) return out;                       // chưa từng đẩy lên -> không kết luận gì
+  var last = sh.getLastRow();
+  if (last < 2) return out;                  // tab trống -> không coi là "xoá hết"
+
+  out.mirrorRows = last - 1;
+  var vals = sh.getRange(2, COL_ID, last - 1, 1).getValues();
+  var present = {};
+  for (var i = 0; i < vals.length; i++) {
+    var id = String(vals[i][0] || '').trim();
+    if (id) present[id] = true;
+  }
+  for (var j = 0; j < backup.transactions.length; j++) {
+    var t = backup.transactions[j];
+    if (t && t.id && !present[t.id]) out.ids.push(t.id);
+  }
+  return out;
 }
 
 function doPush(data) {
@@ -255,6 +288,9 @@ function mirrorTransactions(data) {
 
   sh.getRange(1, 1, rows.length, head.length).setValues(rows);
   sh.getRange('A1:J1').setFontWeight('bold');
+  sh.getRange('A1').setNote(
+    'Xoá cả một hàng ở đây = xoá hẳn giao dịch đó khỏi app ở lần đồng bộ sau.\n' +
+    'Sửa ô thì KHÔNG có tác dụng: tab này được ghi đè mỗi lần đồng bộ.');
   if (rows.length > 1) sh.getRange(2, 4, rows.length - 1, 1).setNumberFormat('#,##0 "₫"');
   sh.setColumnWidth(6, 260);
 }
@@ -266,6 +302,7 @@ function pad(n) { return (n < 10 ? '0' : '') + n; }
    chọn hàm kiemTra rồi bấm ▶ — nếu không báo lỗi là cài đúng.
    ============================================================ */
 function kiemTra() {
+  Logger.log('Xoá hàng trong tab GiaoDich = xoá hẳn giao dịch đó ở lần đồng bộ sau.');
   doInbox('VCB: SD TK 0071000 -250,000VND luc 18-12-2026 12:04. SD 4,812,000VND. ND AN TRUA', 'thu-nghiem');
   var p = doPing();
   Logger.log(JSON.stringify(p, null, 2));

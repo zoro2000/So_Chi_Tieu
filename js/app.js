@@ -5,7 +5,7 @@
 import * as store from './store.js';
 import { monthKey, addMonths, monthLabel, esc, $, $$, haptic } from './util.js';
 import { bindTips, bindTables } from './charts.js';
-import { txSheet, toast } from './ui.js';
+import { txSheet, toast, confirmSheet } from './ui.js';
 import { parseDeepLink } from './parser.js';
 
 import * as Overview from './views/overview.js';
@@ -178,6 +178,49 @@ async function handleHash() {
 let lastSyncAt = 0;
 let syncing = false;
 
+/* Chốt an toàn khi Google Sheet báo có hàng bị xoá.
+   Xoá vài dòng là chuyện thường; mất cả mảng lớn thì nhiều khả năng do
+   lỡ tay quét chọn, chèn cột, hay bảng tính hỏng — không xoá ngay. */
+const DEL_SAFE_MAX   = 3;     // tới 3 dòng thì cứ xoá
+const DEL_SAFE_RATIO = 0.2;   // hoặc tới 20% tổng số giao dịch
+
+/**
+ * Người dùng xoá hàng trong tab GiaoDich -> xoá giao dịch tương ứng.
+ * @param {{ids:string[], mirrorRows:number, backupRows:number}} info
+ */
+async function onSheetDeleted(info, { silent }) {
+  const { ids, mirrorRows, backupRows } = info;
+  if (!ids.length) return 0;
+
+  // Bản chiếu trống hoặc chưa từng ghi -> không kết luận được, bỏ qua.
+  if (!mirrorRows) return 0;
+
+  const ratio = backupRows ? ids.length / backupRows : 1;
+  const risky = ids.length > DEL_SAFE_MAX && ratio > DEL_SAFE_RATIO;
+
+  if (risky) {
+    // Chạy ngầm thì không hỏi; cứ để đó, lần đồng bộ có mặt người dùng sẽ hỏi.
+    if (silent) {
+      toast(`Google Sheet thiếu ${ids.length} dòng — mở Cài đặt → Đồng bộ ngay để xác nhận`);
+      return 0;
+    }
+    const okDel = await confirmSheet({
+      title: 'Xoá ' + ids.length + ' giao dịch?',
+      message: `Trong Google Sheet đang thiếu ${ids.length} trên ${backupRows} dòng. `
+             + 'Nếu đúng là bạn vừa xoá chúng thì app sẽ xoá theo. '
+             + 'Nếu bạn chỉ lỡ tay quét chọn, hoặc vừa chèn/xoá cột trong bảng tính, '
+             + 'hãy bấm Huỷ rồi hoàn tác trong Google Sheet (Ctrl+Z) trước đã.',
+      confirmLabel: 'Xoá ' + ids.length + ' giao dịch',
+      danger: true,
+    });
+    if (!okDel) return 0;
+  }
+
+  const n = await store.deleteMany(ids);
+  if (n) toast(`Đã xoá ${n} giao dịch theo Google Sheet`);
+  return n;
+}
+
 /**
  * Kéo hộp thư + bản sao lưu từ Google về, ghi các biên lai mới vào sổ,
  * rồi đẩy toàn bộ sổ lên lại.
@@ -205,7 +248,7 @@ export async function runSync({ silent = true, throttle = 0 } = {}) {
     }
 
     lastSyncAt = Date.now();
-    if (ing?.saved || r.merged?.txAdded || r.merged?.txUpdated || r.merged?.txRemoved) await paint();
+    if (ing?.saved || r.removed || r.merged?.txAdded || r.merged?.txUpdated || r.merged?.txRemoved) await paint();
     return { ...r, ingested: ing };
   } finally {
     syncing = false;
@@ -247,6 +290,7 @@ async function boot() {
 
   // dữ liệu đổi -> hẹn giờ đẩy lên Google (nếu đã bật đồng bộ)
   store.onChange(() => sync.schedulePush());
+  sync.setDeleteHandler(onSheetDeleted);
 
   window.addEventListener('hashchange', handleHash);
 

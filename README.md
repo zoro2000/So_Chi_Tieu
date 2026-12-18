@@ -203,6 +203,11 @@ hỏng máy, đổi máy. Có ba lớp bảo vệ, dùng được đồng thời
 Đồng bộ Google cũng **xoá bỏ rắc rối Safari vs Màn hình chính**: hai kho tách rời nhưng cùng
 đồng bộ về một nơi, nên mở ở đâu cũng thấy đủ.
 
+Tab **GiaoDich** trong Sheet không chỉ để xem: **xoá cả một hàng ở đó là xoá hẳn giao dịch**
+ở lần đồng bộ sau. Mất quá nhiều dòng cùng lúc (trên 3 dòng và trên 20% tổng số) thì app
+không tự xoá — nó hoãn việc đẩy lên để khỏi ghi đè thao tác của bạn, rồi hỏi lại khi bạn
+bấm *Đồng bộ ngay*. Sửa ô thì không có tác dụng, vì tab này bị ghi đè mỗi lần đồng bộ.
+
 Quy tắc hợp nhất khi hai nơi cùng sửa: bản ghi có `updatedAt` mới hơn thì thắng; khoản đã xoá
 để lại “bia mộ” nên **không sống lại**; hạng mục và quy tắc chỉ gộp thêm, không tự xoá.
 
@@ -258,13 +263,14 @@ node tools/test-ocr.js   # OCR thật: vẽ biên lai giả → đọc → bóc 
 node tools/test-sync.js  # đồng bộ: phím tắt → hộp thư → sổ → Drive → xoá → khôi phục
 ```
 
-Kết quả hiện tại: `npm test` **32/32**, `smoke.js` **37/37**, `test-sync.js` **27/27**,
+Kết quả hiện tại: `npm test` **32/32**, `smoke.js` **39/39**, `test-sync.js` **41/41**,
 `test-ocr.js` **5/5** (OCR mất ~1,8 giây cho một biên lai).
 
 `test-sync.js` tự dựng máy chủ giả đúng giao thức của Apps Script rồi diễn lại trọn vòng đời:
 phím tắt gửi 3 biên lai → app tự ghi, tự phân loại 2 khoản, để trống 1 khoản chưa rõ →
-đẩy sao lưu → xoá một khoản → xoá sạch máy → khôi phục từ “Google” → đúng như trước,
-khoản đã xoá không sống lại.
+đẩy sao lưu → xoá một khoản → **xoá hàng trong bảng tính, app xoá theo** → thử hai chốt
+an toàn (bảng tính trống, và mất 8/10 dòng) → xoá sạch máy → khôi phục từ “Google” →
+đúng như trước, khoản đã xoá không sống lại.
 
 ---
 

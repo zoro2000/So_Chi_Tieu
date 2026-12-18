@@ -150,6 +150,25 @@ export async function updateTx(t) {
   emit();
   return t;
 }
+/**
+ * Xoá nhiều giao dịch cùng lúc (dùng khi người dùng xoá hàng trong Google Sheet).
+ * Có ghi bia mộ nên các máy khác cũng xoá theo, và bản ghi không sống lại.
+ */
+export async function deleteMany(ids) {
+  if (!ids?.length) return 0;
+  const now = Date.now();
+  let n = 0;
+  for (const id of ids) {
+    const cur = await db.get(STORE.tx, id);
+    if (!cur) continue;
+    await db.del(STORE.tx, id);
+    await db.put(STORE.tomb, { key: 'tx:' + id, id, kind: 'tx', deletedAt: now });
+    n++;
+  }
+  if (n) { state.txCache.clear(); emit(); }
+  return n;
+}
+
 export async function deleteTx(id) {
   await db.del(STORE.tx, id);
   await db.put(STORE.tomb, { key: 'tx:' + id, id, kind: 'tx', deletedAt: Date.now() });

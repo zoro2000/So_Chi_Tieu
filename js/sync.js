@@ -104,8 +104,18 @@ export const ack = (ids) => call({ action: 'ack', ids });
 export const sendInbox = (text, src = 'app') => call({ action: 'inbox', text, src });
 
 /**
- * Đồng bộ đầy đủ: kéo về → hợp nhất → đẩy lên.
- * @returns {Promise<{merged:object, inbox:Array, pushed:boolean}>}
+ * Người quyết định có xoá theo Google Sheet hay không.
+ * App đăng ký hàm này; sync.js chỉ gọi, không tự quyết.
+ * @type {null | ((info:{ids:string[],mirrorRows:number,backupRows:number}, opt:{silent:boolean}) => Promise<number>)}
+ */
+let deleteHandler = null;
+export function setDeleteHandler(fn) { deleteHandler = fn; }
+
+/**
+ * Đồng bộ đầy đủ: kéo về → hợp nhất → xử lý hàng bị xoá ở Sheet → đẩy lên.
+ *
+ * Thứ tự quan trọng: phải xoá TRƯỚC khi đẩy, vì mỗi lần đẩy là tab GiaoDich
+ * bị ghi đè toàn bộ — đẩy trước thì hàng vừa xoá sẽ mọc lại.
  */
 export async function syncNow({ silent = false } = {}) {
   try {
@@ -114,9 +124,24 @@ export async function syncNow({ silent = false } = {}) {
     if (remote.data && remote.data.app === 'so-chi-tieu') {
       merged = await store.mergeRemote(remote.data);
     }
-    await push();
+
+    const pending = remote.deleted?.ids?.length || 0;
+    let removed = 0;
+    if (deleteHandler && pending) {
+      removed = (await deleteHandler(remote.deleted, { silent })) || 0;
+    }
+
+    // Có hàng người dùng đã xoá trong Sheet mà ta chưa xử lý (chốt an toàn
+    // chặn lại, chờ xác nhận) -> KHÔNG đẩy lên. Đẩy lên là ghi đè tab
+    // GiaoDich, tức là lặng lẽ phục hồi đúng những hàng họ vừa xoá.
+    const hold = pending > 0 && removed === 0;
+    if (!hold) await push();
+
     await saveCfg({ lastAt: Date.now(), lastErr: '' });
-    return { merged, inbox: remote.inbox || [], pushed: true };
+    return {
+      merged, inbox: remote.inbox || [], pushed: !hold, held: hold,
+      removed, deleted: remote.deleted,
+    };
   } catch (err) {
     await saveCfg({ lastErr: err.message });
     if (!silent) throw err;
@@ -139,7 +164,21 @@ export function schedulePush(delay = 6000) {
         data.transactions.reduce((a, t) => a + (t.updatedAt || 0), 0) + ':' +
         data.categories.length + ':' + (data.tombstones?.length || 0);
       if (h === lastHash) return;          // chưa có gì đổi
-      await call({ action: 'push', data });
+
+      // Kéo về trước khi đẩy, nếu không việc người dùng xoá hàng trong
+      // Google Sheet sẽ bị bản đẩy lên ghi đè mất.
+      if (deleteHandler) {
+        try {
+          const remote = await pull();
+          const pending = remote.deleted?.ids?.length || 0;
+          if (pending) {
+            const removed = (await deleteHandler(remote.deleted, { silent: true })) || 0;
+            if (!removed) return;   // chốt an toàn chặn -> hoãn đẩy, đừng ghi đè Sheet
+          }
+        } catch { /* kéo về lỗi thì vẫn đẩy, lần sau bắt lại */ }
+      }
+
+      await call({ action: 'push', data: await store.exportAll() });
       lastHash = h;
       await saveCfg({ lastAt: Date.now(), lastErr: '' });
     } catch (err) {

@@ -96,6 +96,10 @@ export async function render(ctx) {
             Tổng quan sẽ hỏi bạn khi tiện.</p>
           <p class="tiny">Cách này không quan tâm bạn mở app trong Safari hay trên Màn hình chính —
             biên lai nằm trên Google nên kho nào cũng nhận được.</p>
+          <p class="tiny"><b>Xoá trong bảng tính cũng được:</b> xoá cả một hàng ở tab
+            <code>GiaoDich</code> thì lần đồng bộ sau app xoá luôn giao dịch đó. Mất quá nhiều
+            dòng cùng lúc thì app hỏi lại trước khi xoá. Sửa ô thì không có tác dụng vì tab đó
+            bị ghi đè mỗi lần đồng bộ.</p>
         </div>
       </details>
 
