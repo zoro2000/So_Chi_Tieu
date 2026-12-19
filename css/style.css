@@ -155,6 +155,32 @@ a { color: var(--accent); }
 .icon-btn:active { background: var(--accent-soft); }
 .icon-btn svg { width: 22px; height: 22px; fill: currentColor; }
 
+/* nút làm mới — có mặt ở mọi màn hình, nằm sát mép phải cho dễ nhớ chỗ */
+.btn-reload.busy { pointer-events: none; opacity: .75; }
+.btn-reload.busy svg { animation: quay .8s linear infinite; }
+@keyframes quay { to { transform: rotate(360deg) } }
+
+/* ---------------- vuốt xuống để làm mới ---------------- */
+.ptr {
+  position: fixed; z-index: 45; left: 50%; top: calc(var(--safe-t) + 4px);
+  width: 34px; height: 34px; margin-left: -17px;
+  display: grid; place-items: center;
+  border-radius: 50%; color: var(--text-2);
+  background: var(--surface-1); border: 1px solid var(--hairline);
+  box-shadow: 0 2px 10px rgba(0,0,0,.14);
+  opacity: 0; transform: translateY(-14px) scale(.8);
+  pointer-events: none;
+}
+.ptr svg { width: 19px; height: 19px; fill: currentColor; }
+.ptr.san-sang { color: var(--accent); border-color: var(--accent); }
+.ptr.dang-chay { color: var(--accent); }
+.ptr.dang-chay svg { animation: quay .8s linear infinite; }
+/* chỉ chạy hiệu ứng lúc buông tay — lúc đang kéo thì bám sát ngón tay */
+.ptr.ve { transition: opacity .2s ease, transform .3s cubic-bezier(.32,.72,0,1); }
+@media (prefers-reduced-motion: reduce) {
+  .btn-reload.busy svg, .ptr.dang-chay svg { animation-duration: 1.6s; }
+}
+
 /* ---------------- layout ---------------- */
 .view {
   padding: 4px 16px calc(var(--tabbar-h) + var(--safe-b) + 28px);

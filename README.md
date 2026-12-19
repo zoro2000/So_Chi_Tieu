@@ -153,6 +153,7 @@ Sau đó:
 chuyển khoản → chụp màn hình → gõ 2 lần vào lưng máy
              → biên lai bay thẳng lên Google Sheet của bạn
              → lúc nào mở app, giao dịch đã nằm sẵn trong sổ
+             → đang mở app mà muốn thấy ngay: vuốt xuống, hoặc bấm ↻
 ```
 
 Phím tắt gồm 3 hành động: *Lấy ảnh chụp màn hình mới nhất* → *Trích xuất văn bản từ hình ảnh*
@@ -208,6 +209,12 @@ Tab **GiaoDich** trong Sheet không chỉ để xem: **xoá cả một hàng ở
 không tự xoá — nó hoãn việc đẩy lên để khỏi ghi đè thao tác của bạn, rồi hỏi lại khi bạn
 bấm *Đồng bộ ngay*. Sửa ô thì không có tác dụng, vì tab này bị ghi đè mỗi lần đồng bộ.
 
+**Làm mới ngay khi cần.** Nút **↻** ở góc phải thanh tiêu đề có mặt ở mọi màn hình, và
+vuốt xuống khi đang ở đầu trang cũng làm điều y hệt: kéo hộp thư + bản sao lưu về, ghi các
+biên lai mới vào sổ, đẩy sổ lên lại, rồi vẽ lại màn hình. Khác với đồng bộ nền, nó không im
+lặng — có lỗi thì báo, có hàng bạn vừa xoá trong Sheet thì hỏi ngay tại đó. Tiện thể nó cũng
+hỏi xem có bản app mới không, nên không phải đóng hẳn app rồi mở lại để cập nhật.
+
 Quy tắc hợp nhất khi hai nơi cùng sửa: bản ghi có `updatedAt` mới hơn thì thắng; khoản đã xoá
 để lại “bia mộ” nên **không sống lại**; hạng mục và quy tắc chỉ gộp thêm, không tự xoá.
 
@@ -232,6 +239,7 @@ Manage_money/
 │   ├── ocr.js                 xử lý ảnh + Tesseract.js
 │   ├── capture.js             luồng ảnh/dán → OCR → popup, dùng chung mọi màn hình
 │   ├── sync.js                ★ đồng bộ Google Sheet / Drive, hợp nhất hai chiều
+│   ├── pull.js                vuốt xuống ở đầu trang để làm mới
 │   ├── charts.js              biểu đồ SVG tự viết (không thư viện)
 │   ├── ui.js                  ★ popup chọn hạng mục, form, sheet, toast
 │   └── views/                 5 màn hình
@@ -242,7 +250,7 @@ Manage_money/
     ├── serve.js               máy chủ tĩnh để chạy thử
     ├── mock-sync.js           máy chủ giả, bắt chước Apps Script để kiểm thử
     ├── make-icons.js          sinh icon PNG (tự ghi file PNG, không thư viện)
-    ├── test-parser.js         32 ca kiểm thử bộ bóc tách
+    ├── test-parser.js         46 ca kiểm thử bộ bóc tách
     ├── test-ocr.js            kiểm thử OCR thật từ đầu đến cuối
     ├── test-sync.js           kiểm thử vòng đời: phím tắt → sổ → sao lưu → khôi phục
     └── smoke.js               chạy app trong Chrome, chụp ảnh, bắt lỗi
@@ -258,12 +266,12 @@ Sửa file xong tải lại trang là thấy.
 ```powershell
 npm test             # 32 ca: đọc số tiền VN, bóc tách SMS 8 ngân hàng, đoán hạng mục
 npm run serve        # cửa sổ 1: máy chủ
-node tools/smoke.js  # cửa sổ 2: 37 ca — chạy app thật trong Chrome, chụp ảnh vào .smoke/
+node tools/smoke.js  # cửa sổ 2: 48 ca — chạy app thật trong Chrome, chụp ảnh vào .smoke/
 node tools/test-ocr.js   # OCR thật: vẽ biên lai giả → đọc → bóc tách → đoán hạng mục
 node tools/test-sync.js  # đồng bộ: phím tắt → hộp thư → sổ → Drive → xoá → khôi phục
 ```
 
-Kết quả hiện tại: `npm test` **46/46**, `smoke.js` **39/39**, `test-sync.js` **52/52**,
+Kết quả hiện tại: `npm test` **46/46**, `smoke.js` **48/48**, `test-sync.js` **59/59**,
 `test-ocr.js` **5/5** (OCR mất ~1,8 giây cho một biên lai).
 
 `test-sync.js` tự dựng máy chủ giả đúng giao thức của Apps Script rồi diễn lại trọn vòng đời:
@@ -306,6 +314,8 @@ app sẽ tự ưu tiên bản đó.
   không bật thì chọn một nơi dùng cố định.
 - **Đồng bộ không tức thời.** App kéo hộp thư khi mở và khi bạn quay lại app, không chạy nền
   (iOS không cho web app chạy nền). Biên lai nằm chờ trên Google tới lúc bạn mở app.
+  Không muốn chờ thì **vuốt xuống** ở đầu màn hình, hoặc bấm nút **↻** ở góc phải thanh
+  tiêu đề — cả hai đều kéo về ngay, bỏ qua bộ hãm 45 giây.
 - **Mã bảo vệ là thứ duy nhất chắn cửa.** Ai có cả URL `/exec` lẫn mã đó đều đọc được sổ.
   Đặt mã dài, đừng chia sẻ.
 - App không phải tư vấn tài chính; nó chỉ ghi chép và tổng hợp những gì bạn nhập.

@@ -7,6 +7,7 @@ import { monthKey, addMonths, monthLabel, esc, $, $$, haptic } from './util.js';
 import { bindTips, bindTables } from './charts.js';
 import { txSheet, toast, confirmSheet } from './ui.js';
 import { parseDeepLink } from './parser.js';
+import { initPull } from './pull.js';
 
 import * as Overview from './views/overview.js';
 import * as Transactions from './views/transactions.js';
@@ -244,7 +245,7 @@ export async function runSync({ silent = true, throttle = 0 } = {}) {
       sync.resetHash();
       sync.schedulePush(1500);
     } else if (!silent) {
-      toast('Đã đồng bộ. Hộp thư trống.');
+      toast('Đã làm mới. Không có biên lai mới.');
     }
 
     lastSyncAt = Date.now();
@@ -252,6 +253,50 @@ export async function runSync({ silent = true, throttle = 0 } = {}) {
     return { ...r, ingested: ing };
   } finally {
     syncing = false;
+  }
+}
+
+/* ---------------- làm mới theo yêu cầu ---------------- */
+let refreshing = false;
+
+/**
+ * Làm mới ngay: kéo dữ liệu mới từ Google về rồi vẽ lại màn hình.
+ * Dùng chung cho nút làm mới trên thanh tiêu đề và cử chỉ vuốt xuống,
+ * nên hai đường đó không bao giờ chạy lệch nhau.
+ *
+ * Khác với đồng bộ nền: bỏ qua mọi bộ hãm thời gian, và không im lặng —
+ * có lỗi thì báo, có hàng bị xoá ở Sheet thì hỏi luôn.
+ */
+export async function lamMoi() {
+  if (refreshing) return 'dangChay';
+  const btn = document.getElementById('btn-reload');
+  refreshing = true;
+  btn?.classList.add('busy');
+  try {
+    if (syncing) { toast('Đang đồng bộ, chờ một lát…'); return 'ban'; }
+
+    if (!sync.isOn()) {
+      await paint({ keepScroll: true });
+      toast('Đã làm mới. Vào Cài đặt → Đồng bộ Google để lấy dữ liệu từ Phím tắt.');
+      return 'chuaBat';
+    }
+
+    // Người dùng chủ động yêu cầu -> bỏ hãm, và ép đẩy lại dù dữ liệu chưa đổi.
+    lastSyncAt = 0;
+    sync.resetHash();
+    const r = await runSync({ silent: false });
+    await paint({ keepScroll: true });
+    haptic(8);
+
+    // Tiện thể hỏi xem có bản app mới không — đỡ phải đóng hẳn app rồi mở lại.
+    try { (await navigator.serviceWorker?.getRegistration())?.update(); } catch {}
+    return r?.error ? 'loi' : 'xong';
+  } catch (err) {
+    toast('Không làm mới được: ' + (err?.message || 'lỗi không rõ'));
+    return 'loi';
+  } finally {
+    refreshing = false;
+    btn?.classList.remove('busy');
   }
 }
 
@@ -289,6 +334,10 @@ async function boot() {
 
   // thanh tab
   $$('.tab').forEach(t => t.addEventListener('click', () => navigate(t.dataset.route)));
+
+  // nút làm mới (nằm ngoài #view nên phải nối tay ở đây) + vuốt xuống để làm mới
+  document.getElementById('btn-reload')?.addEventListener('click', () => lamMoi());
+  initPull(lamMoi);
 
   // sự kiện uỷ quyền trên vùng nội dung
   root.addEventListener('click', e => {
@@ -341,4 +390,4 @@ async function boot() {
 boot();
 
 // tiện cho việc gỡ lỗi trong Safari Web Inspector
-window.__app = { app, store, ctx, navigate, sync, runSync };
+window.__app = { app, store, ctx, navigate, sync, runSync, lamMoi };

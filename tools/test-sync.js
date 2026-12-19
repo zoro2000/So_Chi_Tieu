@@ -98,6 +98,31 @@ try {
   ok('không nhận lại khi đồng bộ lần hai',
     (await B.ev('window.__app.runSync({ silent: true })'))?.ingested == null);
 
+  /* ---------- nút làm mới / vuốt xuống ---------- */
+  console.log('\n── làm mới theo yêu cầu ──');
+  const SMS_MOI = 'TCB: TK 1903 -89,000VND luc 19-12-2026 12:40. ND: ca phe sang voi khach';
+  ok('phím tắt gửi biên lai mới vào hộp thư',
+     (await callSync({ action: 'inbox', text: SMS_MOI, src: 'shortcut' })).ok === true);
+
+  // Không chờ hết hãm 45 giây: người dùng bấm làm mới là phải lấy về ngay.
+  const lm = await B.ev('window.__app.lamMoi()');
+  ok('lamMoi() chạy trọn vẹn', lm === 'xong', String(lm));
+  const sauLM = await B.ev(`(async()=>{const S=window.__app.store; const all=await S.allTx();
+      const t=all.find(x=>x.amount===89000);
+      return { n: all.length, co: !!t, hm: t ? S.catName(t.categoryId) : null };})()`);
+  ok('làm mới kéo được biên lai mới về ngay', sauLM.co === true, JSON.stringify(sauLM));
+  ok('biên lai mới vào đúng hạng mục Ăn uống', sauLM.hm === 'Ăn uống', String(sauLM.hm));
+  ok('hộp thư đã sạch sau khi làm mới', (await callSync({ action: 'ping' })).inboxCho === 0);
+  ok('làm mới lần nữa không tạo bản trùng',
+     (await B.ev('window.__app.lamMoi()')) === 'xong'
+     && (await B.ev('(async()=>(await window.__app.store.allTx()).length)()')) === sauLM.n);
+
+  // dọn lại cho các phép thử phía sau vẫn tính trên 3 giao dịch
+  await B.ev(`(async()=>{const S=window.__app.store; const all=await S.allTx();
+      const t=all.find(x=>x.amount===89000); if (t) await S.deleteTx(t.id);})()`);
+  ok('dọn xong, sổ về lại 3 giao dịch',
+     (await B.ev('(async()=>(await window.__app.store.allTx()).length)()')) === 3);
+
   /* ---------- sao lưu đã lên "Drive" ---------- */
   console.log('\n── sao lưu lên Drive ──');
   await B.ev('window.__app.sync.push()');

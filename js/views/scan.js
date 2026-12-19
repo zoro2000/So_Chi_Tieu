@@ -76,6 +76,8 @@ export async function render(ctx) {
         <div class="body">
           <p>Biên lai bay thẳng lên Google ngay khi bạn chụp màn hình. Mở app lúc nào thì giao dịch
             đã nằm sẵn trong sổ — và <b>đã có bản sao lưu</b>, mất máy vẫn lấy lại được.</p>
+          <p>Đang mở app mà muốn thấy ngay: <b>vuốt xuống</b> ở đầu màn hình, hoặc bấm nút
+            <b>↻</b> ở góc phải thanh tiêu đề.</p>
           <ol>
             <li>Cài một lần theo tệp <code>google-apps-script/HUONG-DAN.md</code> trong thư mục mã nguồn
               (khoảng 5 phút), rồi dán địa chỉ vào <b>Cài đặt → Đồng bộ Google</b>.</li>

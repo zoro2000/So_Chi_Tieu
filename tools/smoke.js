@@ -267,6 +267,100 @@ const SEED = `
   }
   await evalJS(`window.__app.navigate('overview')`, false); await sleep(800);
 
+  /* ── làm mới: nút trên thanh tiêu đề + vuốt xuống ── */
+  console.log('\n── làm mới dữ liệu ──');
+
+  // nút phải có mặt ở MỌI màn hình, vì setActions() của từng view không đụng tới nó
+  let duNut = true;
+  for (const route of ['overview', 'tx', 'scan', 'reports', 'settings']) {
+    await evalJS(`window.__app.navigate('${route}')`, false); await sleep(700);
+    if (!(await evalJS(`!!document.getElementById('btn-reload')`))) duNut = false;
+  }
+  ok('nút làm mới có ở mọi màn hình', duNut);
+
+  await evalJS(`window.__app.navigate('overview')`, false); await sleep(900);
+
+  const bamMoi = await evalJS(`(async()=>{
+      document.getElementById('toast-root').innerHTML = '';
+      document.getElementById('btn-reload').click();
+      // đọc ngay, không chờ: khi chưa bật đồng bộ thì việc làm mới xong trong chớp mắt
+      const quay = document.getElementById('btn-reload').classList.contains('busy');
+      await new Promise(r => setTimeout(r, 1500));
+      return { quay, bao: document.getElementById('toast-root').textContent,
+               het: !document.getElementById('btn-reload').classList.contains('busy') };
+    })()`);
+  ok('bấm nút làm mới thì chạy và báo lại', /làm mới/i.test(bamMoi.bao || ''), JSON.stringify(bamMoi));
+  ok('nút quay khi đang chạy rồi dừng', bamMoi.quay && bamMoi.het, JSON.stringify(bamMoi));
+
+  // cử chỉ vuốt: dựng lại chuỗi chạm thật để chắc chắn ngưỡng và hướng đều đúng
+  const KEO = `async function keo(tuY, denY, lech = 0) {
+      const mk = (y, x) => new Touch({ identifier: 1, target: document.body, clientX: 40 + x, clientY: y });
+      const ev = (n, t, huy) => document.dispatchEvent(
+        new TouchEvent(n, { touches: n === 'touchend' ? [] : [t], changedTouches: [t],
+                            bubbles: true, cancelable: huy }));
+      ev('touchstart', mk(tuY, 0), true);
+      const buoc = 10;
+      for (let i = 1; i <= buoc; i++) {
+        ev('touchmove', mk(tuY + (denY - tuY) * i / buoc, lech * i / buoc), true);
+        await new Promise(r => setTimeout(r, 12));
+      }
+      ev('touchend', mk(denY, lech), true);
+    }`;
+
+  const vuot = await evalJS(`(async()=>{
+      ${KEO}
+      window.scrollTo(0, 0);
+      await new Promise(r => setTimeout(r, 150));
+      document.getElementById('toast-root').innerHTML = '';
+      await keo(90, 330);                                  // kéo xuống 240px -> quá ngưỡng
+      const chay = document.getElementById('ptr').classList.contains('dang-chay');
+      const nut  = document.getElementById('btn-reload').classList.contains('busy');
+      await new Promise(r => setTimeout(r, 1600));
+      return { chay, nut, bao: document.getElementById('toast-root').textContent,
+               het: !document.getElementById('ptr').classList.contains('dang-chay') };
+    })()`);
+  ok('vuốt xuống quá ngưỡng thì làm mới', /làm mới/i.test(vuot.bao || ''), JSON.stringify(vuot));
+  ok('có vòng xoay trong lúc vuốt làm mới', vuot.chay === true && vuot.het === true, JSON.stringify(vuot));
+  ok('nút làm mới cũng quay theo (cùng một đường)', vuot.nut === true, JSON.stringify(vuot));
+
+  const ngan = await evalJS(`(async()=>{
+      ${KEO}
+      window.scrollTo(0, 0);
+      await new Promise(r => setTimeout(r, 150));
+      document.getElementById('toast-root').innerHTML = '';
+      await keo(90, 115);                                  // chỉ 25px -> chưa tới ngưỡng
+      await new Promise(r => setTimeout(r, 900));
+      return document.getElementById('toast-root').textContent;
+    })()`);
+  ok('kéo nhẹ chưa tới ngưỡng thì không làm gì', !/làm mới/i.test(ngan || ''), JSON.stringify(ngan));
+
+  const ngang = await evalJS(`(async()=>{
+      ${KEO}
+      window.scrollTo(0, 0);
+      await new Promise(r => setTimeout(r, 150));
+      document.getElementById('toast-root').innerHTML = '';
+      await keo(90, 330, 400);                             // xuống 240px nhưng ngang 400px
+      await new Promise(r => setTimeout(r, 900));
+      return document.getElementById('toast-root').textContent;
+    })()`);
+  ok('vuốt chéo/ngang thì không bị cướp cử chỉ', !/làm mới/i.test(ngang || ''), JSON.stringify(ngang));
+
+  const giua = await evalJS(`(async()=>{
+      ${KEO}
+      window.scrollTo(0, 400);
+      await new Promise(r => setTimeout(r, 200));
+      const y = window.scrollY;
+      document.getElementById('toast-root').innerHTML = '';
+      await keo(90, 330);
+      await new Promise(r => setTimeout(r, 900));
+      window.scrollTo(0, 0);
+      return { y, bao: document.getElementById('toast-root').textContent };
+    })()`);
+  ok('đang ở giữa trang thì vuốt xuống chỉ là cuộn', giua.y === 0 || !/làm mới/i.test(giua.bao || ''),
+     JSON.stringify(giua));
+
+  await evalJS(`window.scrollTo(0,0)`, false); await sleep(400);
+
   const pasteRes = await evalJS(`(async()=>{
       const SAMPLE = 'VCB: SD TK 007100099 -317,000VND luc 17-12-2026 19:10. SD 2,100,000VND. Ref 91.ND GRAB DI LAM';
       await navigator.clipboard.writeText(SAMPLE);
