@@ -76,6 +76,10 @@ function footerIndex(lowLines) {
 
 /* ---------------- tiện ích ---------------- */
 const CURRENCY = String.raw`(?:vnd|vnđ|vnd\.|đ|d|₫)`;
+/* KHÔNG dùng \b sau CURRENCY: 'đ' và '₫' không phải ký tự \w nên \b không
+   bao giờ thành lập ở cuối chuỗi — "250.000đ" sẽ trượt. Dùng lookahead
+   "không phải chữ/số" (cần cờ u). */
+const NOT_WORD = String.raw`(?![\p{L}\p{N}])`;
 const NUMTOKEN = String.raw`\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?`;
 
 function lines(text) {
@@ -108,7 +112,7 @@ function amountCandidates(text) {
     const inFooter    = fIdx >= 0 && li >= fIdx;
 
     // a) số có đuôi tiền tệ:  -500.000 VND / 500,000đ / 1.200.000 ₫
-    const reCur = new RegExp(String.raw`([+\-−–])?\s*(${NUMTOKEN})\s*${CURRENCY}\b`, 'gi');
+    const reCur = new RegExp(String.raw`([+\-−–])?\s*(${NUMTOKEN})\s*${CURRENCY}${NOT_WORD}`, 'giu');
     // b) số sau nhãn:  "Số tiền: 500.000" / "Số tiền  500 000"
     const reLbl = new RegExp(String.raw`(?:so tien|amount|tong tien|thanh tien|tong cong|gd)\s*[:\-]?\s*([+\-−–])?\s*(${NUMTOKEN})`, 'gi');
     // c) số đứng riêng có dấu phân cách nghìn (ảnh chụp màn hình app hay chỉ hiện "500.000")
@@ -447,7 +451,7 @@ function stripToText(line) {
   return String(line)
     .replace(/\d{1,2}[\/\-.]\d{1,2}([\/\-.]\d{2,4})?/g, ' ')
     .replace(/\b\d{1,2}:\d{2}(:\d{2})?\b/g, ' ')
-    .replace(new RegExp(String.raw`[+\-−–]?\s*(${NUMTOKEN})\s*${CURRENCY}?\b`, 'gi'), ' ')
+    .replace(new RegExp(String.raw`[+\-−–]?\s*(${NUMTOKEN})\s*${CURRENCY}?${NOT_WORD}`, 'giu'), ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
@@ -456,7 +460,7 @@ function stripToText(line) {
 function looksLikeRow(line) {
   const low = noDia(line);
   if (RE_BALANCE.test(low)) return false;
-  const hasAmt = new RegExp(String.raw`(${NUMTOKEN})\s*${CURRENCY}\b|[+\-−–]\s*\d{1,3}(?:[.,]\d{3})+`, 'i').test(line);
+  const hasAmt = new RegExp(String.raw`(${NUMTOKEN})\s*${CURRENCY}${NOT_WORD}|[+\-−–]\s*\d{1,3}(?:[.,]\d{3})+`, 'iu').test(line);
   const hasDate = /\d{1,2}[\/\-.]\d{1,2}([\/\-.]\d{2,4})?/.test(line);
   const hasSign = /[+\-−–]\s*\d/.test(line);
   return hasAmt && (hasDate || hasSign);

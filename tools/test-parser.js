@@ -131,6 +131,17 @@ check('"CK"  -> null', G('CK'), null);
 check('"chuyen tien"  -> null', G('chuyen tien'), null);
 check('"tra luong thang 12" (thu)', G('cong ty tra luong thang 12', 'income'), 'i_salary');
 
+console.log('\n── đuôi tiền tệ tiếng Việt ──');
+/* 'đ' và '₫' không phải ký tự \w nên \b sau chúng không bao giờ thành lập.
+   Trước khi vá, "250.000đ" chỉ lọt qua luật yếu nhất. */
+for (const [t, want] of [['Chuyen tien thanh cong\n250.000đ', 250000],
+                         ['Thanh toan\n1.500.000₫', 1500000],
+                         ['So tien: 99.000đ', 99000],
+                         ['Tong cong 2.000.000 đ', 2000000],
+                         ['GD -350,000VND', 350000]]) {
+  check(`đọc được ${JSON.stringify(t.split('\n').pop())}`, parseAll(t)[0]?.amount, want);
+}
+
 console.log('\n── ảnh chụp app ví điện tử: quảng cáo + bố cục hai cột ──');
 /* Biên lai Viettel Money thật: dưới giao dịch 250.000đ có banner
    "Nhận tới 5.000.000đ — Hạn mức ví trả sau". Trước khi vá, app lấy nhầm
