@@ -50,8 +50,13 @@ function detectBank(hay) {
 const RE_BALANCE = /(so du|sd\b|sodu|balance|available|kha dung|du no|han muc|so du cuoi|so du hien tai|tong tai san)/;
 const RE_AMOUNT_HINT = /(so tien|sotien|amount|tong tien|thanh tien|gia tri gd|gia tri giao dich|tong cong|tong thanh toan|so tien chuyen|so tien nhan|gd:|giao dich:)/;
 const RE_FEE = /(phi giao dich|phi chuyen tien|phi ck|phi dich vu|\bphi\b|fee|vat)/;
-const RE_OUT = /(chuyen tien|chuyen khoan|thanh toan|tru tien|ghi no|da chi|chi tieu|rut tien|mua hang|da thanh toan|chuyen di|ban da chuyen|tra tien|nap tien|debit)/;
+const RE_OUT = /(chuyen tien|chuyen khoan|thanh toan|tru tien|ghi no|da chi|chi tieu|rut tien|mua hang|da thanh toan|chuyen di|ban da chuyen|tra tien|nap tien|debit|don hang|don mua|dat hang|dat mua|da mua)/;
 const RE_IN  = /(nhan tien|nhan duoc|ghi co|cong tien|tien vao|da nhan|credit|nhan ck|duoc chuyen|hoan tien)/;
+
+/* "Trả hàng/Hoàn tiền", "Gửi yêu cầu hoàn tiền" là NÚT BẤM mời bạn đi đòi tiền,
+   không phải tiền đã về tài khoản. Nếu để nguyên, RE_IN sẽ thấy "hoan tien"
+   và lật cả đơn hàng thành khoản THU. Bỏ các cụm này trước khi đoán hướng tiền. */
+const RE_REFUND_BTN = /(gui )?yeu cau (tra hang\s*\/?\s*)?hoan tien|tra hang\s*\/\s*hoan tien|hoan tien\s*\/\s*tra hang/g;
 const RE_SUCCESS = /(thanh cong|thành công|giao dich thanh cong|chuyen tien thanh cong|hoan tat|successful|success)/;
 
 /* Quảng cáo / mời chào trong ảnh chụp màn hình app ngân hàng, ví điện tử.
@@ -61,7 +66,7 @@ const RE_PROMO = /(nhan toi|nhan ngay|len toi|len den|toi da|giam toi|giam den|t
 
 /* Dòng mở đầu phần chân trang: mọi thứ từ đây trở xuống là nút bấm và
    quảng cáo, không còn thuộc về giao dịch nữa. */
-const RE_FOOTER = /^(xem chi tiet|xem them|ve trang chu|trang chu|tiep tuc|chia se|luu anh|tai bien lai|quay lai|danh gia|dong y|xong)/;
+const RE_FOOTER = /^(xem chi tiet|xem them|ve trang chu|trang chu|tiep tuc|chia se|luu anh|tai bien lai|quay lai|danh gia|dong y|xong|ban can ho tro|ban co can|gui yeu cau|yeu cau tra hang|tra hang\s*\/|mua lai|mua them|lien he (nguoi ban|shop|nguoi gui)|chat voi|theo doi don)/;
 
 /**
  * Vị trí dòng bắt đầu phần chân trang, hoặc -1.
@@ -353,6 +358,23 @@ export function parseOne(text, opts = {}) {
   if (!raw) return null;
 
   const hay = noDia(raw).replace(/\s+/g, ' ');
+
+  /* Phần "sạch" của biên lai: bỏ chân trang (nút bấm), quảng cáo, dòng số dư
+     và dòng phí. Trước đây chỉ số tiền mới biết tránh mấy dòng này, còn hướng
+     tiền, ngày và việc đoán hạng mục vẫn đọc toàn bộ văn bản thô — nên một nút
+     "Trả hàng/Hoàn tiền" ở cuối trang đơn hàng đủ để lật khoản CHI thành THU. */
+  const rawLines = lines(raw);
+  const rawLows  = rawLines.map(noDia);
+  const fIdx     = footerIndex(rawLows);
+  const sachIdx  = rawLines
+    .map((l, i) => i)
+    .filter(i => (fIdx < 0 || i < fIdx)
+              && !RE_BALANCE.test(rawLows[i])
+              && !RE_FEE.test(rawLows[i])
+              && !RE_PROMO.test(rawLows[i]));
+  const searchText = sachIdx.map(i => rawLines[i]).join(' · ');
+  const haySach = sachIdx.map(i => rawLows[i]).join(' · ').replace(/\s+/g, ' ');
+
   const cands = amountCandidates(raw);
   const real = cands.filter(c => !c.isBalance);
   const best = real[0] || cands[0] || null;
@@ -368,13 +390,17 @@ export function parseOne(text, opts = {}) {
   if (best.sign === 1) direction = 'income';
   else if (best.sign === -1) direction = 'expense';
   else {
-    const iIn = hay.search(RE_IN), iOut = hay.search(RE_OUT);
+    // bỏ nút "Trả hàng/Hoàn tiền" đi đã, nó là lời mời đòi tiền chứ không phải tiền về
+    const hayDir = (haySach || hay).replace(RE_REFUND_BTN, ' ');
+    const iIn = hayDir.search(RE_IN), iOut = hayDir.search(RE_OUT);
     if (iIn >= 0 && (iOut < 0 || iIn < iOut)) direction = 'income';
     else if (iOut >= 0) direction = 'expense';
     else warnings.push('Không rõ tiền ra hay tiền vào — mặc định là khoản CHI.');
   }
 
-  const dt = parseDate(raw);
+  /* Ngày cũng đọc ở phần sạch trước: banner "nhận Voucher ... sau ngày 14-12-2026"
+     đứng trên cùng, nếu quét cả văn bản thô thì ngày quảng cáo sẽ thắng ngày thật. */
+  const dt = parseDate(sachIdx.map(i => rawLines[i]).join('\n')) || parseDate(raw);
   if (!dt) warnings.push('Không đọc được ngày giao dịch — dùng thời điểm hiện tại.');
 
   const content = extractContent(raw);
@@ -412,17 +438,6 @@ export function parseOne(text, opts = {}) {
   // Ghi chú ưu tiên: nội dung CK > tên đối tác
   const note = content || party || '';
 
-  // Văn bản dùng để đoán hạng mục khi không có nội dung CK rõ ràng:
-  // bỏ các dòng "số dư", "phí", để không bị đoán nhầm sang hạng mục Phí.
-  const rawLines = lines(raw);
-  const rawLows  = rawLines.map(noDia);
-  const fIdx     = footerIndex(rawLows);
-  const searchText = rawLines
-    // bỏ hẳn phần chân trang: nút bấm và quảng cáo không nói gì về khoản chi
-    .filter((l, i) => fIdx < 0 || i < fIdx)
-    .filter((l, i) => !RE_BALANCE.test(rawLows[i]) && !RE_FEE.test(rawLows[i]))
-    .join(' · ');
-
   return {
     searchText,
     amount: best.value,
@@ -456,14 +471,22 @@ function stripToText(line) {
     .trim();
 }
 
+/* Ngày THẬT trong một dòng, không phải mấy chữ số nằm sẵn trong số tiền.
+   Mẫu cũ /\d{1,2}[\/\-.]\d{1,2}/ khớp cả "0.00" bên trong "50.000", khiến
+   một biên lai mua hàng bị tưởng là ảnh sao kê rồi tách thành nhiều giao dịch.
+   Ở đây: ngày phải 1–31, tháng 1–12, và hai đầu không được dính chữ số. */
+const RE_DATE_ROW = /(^|[^\d.,])(0?[1-9]|[12]\d|3[01])[\/\-.](0?[1-9]|1[0-2])(?:[\/\-.](\d{2}|\d{4}))?(?!\d)/;
+
+/* Dấu +/- của số tiền, không phải dấu gạch nối giữa ngày và năm ("14-12-2026") */
+const RE_SIGN_ROW = /(^|[^\d])[+\-−–]\s*\d/;
+
 /** Một dòng "giống giao dịch" khi có cả số tiền lẫn dấu/ngày */
 function looksLikeRow(line) {
   const low = noDia(line);
-  if (RE_BALANCE.test(low)) return false;
+  // số dư, quảng cáo và nút bấm chân trang không bao giờ là một dòng sao kê
+  if (RE_BALANCE.test(low) || RE_PROMO.test(low) || RE_FOOTER.test(low)) return false;
   const hasAmt = new RegExp(String.raw`(${NUMTOKEN})\s*${CURRENCY}${NOT_WORD}|[+\-−–]\s*\d{1,3}(?:[.,]\d{3})+`, 'iu').test(line);
-  const hasDate = /\d{1,2}[\/\-.]\d{1,2}([\/\-.]\d{2,4})?/.test(line);
-  const hasSign = /[+\-−–]\s*\d/.test(line);
-  return hasAmt && (hasDate || hasSign);
+  return hasAmt && (RE_DATE_ROW.test(line) || RE_SIGN_ROW.test(line));
 }
 
 /**

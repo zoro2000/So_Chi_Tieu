@@ -191,6 +191,61 @@ Thanh toan thanh cong
 Noi dung: thanh toan tien dien`)[0];
 check('quảng cáo đứng trước cũng bị loại', AD_FIRST.amount, 1250000);
 
+console.log('\n── ảnh chụp trang đơn hàng sàn thương mại điện tử ──');
+/* Trang "Thông tin đơn hàng" của Shopee. Ba cái bẫy cùng lúc:
+     1. nút "Trả hàng/Hoàn tiền" ở chân trang -> RE_IN thấy "hoan tien"
+        và lật cả đơn hàng thành khoản THU, xếp vào hạng mục "Hoàn tiền";
+     2. banner voucher ở đầu trang có ngày riêng -> ngày quảng cáo thắng ngày thật;
+     3. "50.000" chứa chuỗi "0.00" khớp mẫu ngày cũ -> ba dòng tiền bị tưởng là
+        ảnh sao kê rồi tách thành ba giao dịch rác. */
+const SHOPEE = `20:50 1
+45
+Thông tin đơn hàng
+Đơn hàng đã hoàn thành
+Giao nhanh đúng hẹn: nhận Voucher 15.000đ nếu đơn hàng được giao đến bạn sau ngày 14-12-2026. Xem thêm
+Thông tin vận chuyển
+SPX Express: SPXVN06354287161C
+Giao hàng thành công
+14-12-2026 11:32
+Địa chỉ nhận hàng
+Nguyễn như (+84) 965 082 306
+Tòa Nhà Viettel, tòa nhà, 285 Cách Mạng Th... Xem thêm
+Yêu thích+
+Yêu Việc Nhà
+Bọc Cạnh, Góc Bàn Mềm, Trong Suốt...
+Rộng 10mm-Dài 1m
+×1
+50.000₫ 38.125đ
+Thành tiền: 23.125đ v
+Bạn cần hỗ trợ?
+Gửi yêu cầu Trả hàng/Hoàn tiền
+Gửi yêu cầu trễ nhất vào 29 Thg 12
+Yêu cầu Trả hàng/ Hoàn tiền
+Đánh giá`;
+
+const sp = parseAll(SHOPEE);
+check('một đơn hàng là MỘT giao dịch, không tách thành sao kê', sp.length, 1);
+check('lấy "Thành tiền", không lấy giá gốc gạch ngang', sp[0].amount, 23125);
+check('đơn hàng là khoản CHI, không phải hoàn tiền', sp[0].direction, 'expense');
+check('ngày lấy ở dòng giao hàng, không lấy ngày trong banner voucher',
+  new Date(sp[0].ts).toISOString().slice(0, 16), '2026-12-14T04:32');
+check('đoán ra Mua sắm qua đơn vị vận chuyển',
+  guessForParsed(sp[0], cats, [])?.categoryId, 'c_shopping');
+check('độ tin cậy dưới ngưỡng tự ghi vì còn giá gốc gây nhiễu',
+  sp[0].confidence < 0.7, true);
+check('giá gốc nằm trong danh sách "số khác"', sp[0].altAmounts.includes(50000), true);
+
+/* Nút "Trả hàng/Hoàn tiền" không được lật chiều, nhưng một khoản hoàn tiền
+   THẬT thì vẫn phải nhận ra là tiền vào. */
+check('nút đòi hoàn tiền không lật chiều',
+  parseAll(`Don hang da hoan thanh\n120.000d\nGui yeu cau Tra hang/Hoan tien`)[0].direction, 'expense');
+check('hoàn tiền thật vẫn là khoản THU',
+  parseAll(`Hoan tien don hang\n+120.000d\nSo du: 2.000.000d`)[0].direction, 'income');
+
+/* Mẫu ngày không được khớp vào bên trong số tiền */
+check('"50.000₫ 38.125đ" không bị coi là dòng sao kê',
+  parseAll(`Tong cong\n50.000₫ 38.125đ\nThanh tien: 23.125d\nGiam gia: 11.875d`).length, 1);
+
 console.log('\n── luật tự học ──');
 const { ruleKeyFrom } = await import('../js/categories.js');
 const key = ruleKeyFrom('CK karaoke voi ban be toi nay');

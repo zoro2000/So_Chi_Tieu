@@ -250,7 +250,7 @@ Manage_money/
     ├── serve.js               máy chủ tĩnh để chạy thử
     ├── mock-sync.js           máy chủ giả, bắt chước Apps Script để kiểm thử
     ├── make-icons.js          sinh icon PNG (tự ghi file PNG, không thư viện)
-    ├── test-parser.js         46 ca kiểm thử bộ bóc tách
+    ├── test-parser.js         56 ca kiểm thử bộ bóc tách
     ├── test-ocr.js            kiểm thử OCR thật từ đầu đến cuối
     ├── test-sync.js           kiểm thử vòng đời: phím tắt → sổ → sao lưu → khôi phục
     └── smoke.js               chạy app trong Chrome, chụp ảnh, bắt lỗi
@@ -271,7 +271,7 @@ node tools/test-ocr.js   # OCR thật: vẽ biên lai giả → đọc → bóc 
 node tools/test-sync.js  # đồng bộ: phím tắt → hộp thư → sổ → Drive → xoá → khôi phục
 ```
 
-Kết quả hiện tại: `npm test` **46/46**, `smoke.js` **48/48**, `test-sync.js` **59/59**,
+Kết quả hiện tại: `npm test` **56/56**, `smoke.js` **48/48**, `test-sync.js` **59/59**,
 `test-ocr.js` **5/5** (OCR mất ~1,8 giây cho một biên lai).
 
 `test-sync.js` tự dựng máy chủ giả đúng giao thức của Apps Script rồi diễn lại trọn vòng đời:

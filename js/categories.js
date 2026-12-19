@@ -41,6 +41,8 @@ export const DEFAULT_CATEGORIES = [
 
   { id: 'c_shopping',name:'Mua sắm',            icon: '🛍️', type: 'expense', slot: 6, keywords: [
     'shopee','lazada','tiki','sendo','tiktok shop','tiktokshop','mua hang','hoan tat don hang','giao hang tiet kiem','ghtk',
+    // tên đơn vị giao hàng: biên lai Shopee/Lazada thường không nhắc tên sàn, chỉ có mã vận đơn
+    'spx express','spxvn','giao hang nhanh','ninja van','best express','viettel post','vnpost','j t express',
     'quan ao','ao ','quan jean','vay ','giay','dep ','tui xach','balo','phu kien','dong ho','kinh mat',
     'my pham','son moi','skincare','nuoc hoa','dien may','thegioididong','the gioi di dong','fpt shop',
     'dien thoai moi','laptop','tai nghe','sach vo','van phong pham'] },
