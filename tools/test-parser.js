@@ -131,6 +131,55 @@ check('"CK"  -> null', G('CK'), null);
 check('"chuyen tien"  -> null', G('chuyen tien'), null);
 check('"tra luong thang 12" (thu)', G('cong ty tra luong thang 12', 'income'), 'i_salary');
 
+console.log('\n── ảnh chụp app ví điện tử: quảng cáo + bố cục hai cột ──');
+/* Biên lai Viettel Money thật: dưới giao dịch 250.000đ có banner
+   "Nhận tới 5.000.000đ — Hạn mức ví trả sau". Trước khi vá, app lấy nhầm
+   5 triệu và xếp vào "Điện thoại & Cước" vì chữ "trả sau" trong quảng cáo. */
+const VI_VI = `10:25 1
+Tin biến động số dư
+Thời gian: 19/12/2026 10:25
+Tài khoán: 105868672765...
+bây giờ
+Tên người nhận
+Tài khoản nhận
+Ngân hàng nhận
+Nội dung giao dịch
+Chuyển tiền thành công
+250.000đ
+NGUYEN XUAN NHU
+105868672765
+• VietinBank
+Nguyen Xuan Nhu chuyen tien tu Viettel Money
+Xem chi tiết v
+Nhận tới
+5.000.000đ
+Hạn mức ví trả sau
+Tiệu trước trả sau, miễn lài 45 ngày
+9và
+45 ngày
+Về trang chủ
+Tiếp tục chuyển tiền`;
+
+const vi = parseAll(VI_VI)[0];
+check('lấy 250.000 chứ không lấy 5 triệu quảng cáo', vi.amount, 250000);
+check('5 triệu bị đẩy xuống "số khác"', vi.altAmounts.includes(5000000), true);
+check('đúng chiều: khoản chi', vi.direction, 'expense');
+check('đúng thời gian 19/12/2026 10:25',
+  new Date(vi.ts).toISOString().slice(0, 16), '2026-12-19T03:25');
+check('nội dung: lấy dòng chữ thật, không lấy nhãn',
+  vi.content, 'Nguyen Xuan Nhu chuyen tien tu Viettel Money');
+check('đối tác: tên người, không phải nhãn "Tài khoản nhận"', vi.counterparty, 'NGUYEN XUAN NHU');
+check('nhận ra VietinBank', vi.bank, 'VietinBank');
+check('KHÔNG đoán bừa hạng mục từ chữ "trả sau" trong quảng cáo',
+  guessForParsed(vi, cats, []), null);
+
+/* Quảng cáo nằm TRƯỚC giao dịch thì cũng không được thắng */
+const AD_FIRST = parseAll(`Vay ngay toi 50.000.000d lai suat 0%
+Thanh toan thanh cong
+1.250.000d
+Noi dung: thanh toan tien dien`)[0];
+check('quảng cáo đứng trước cũng bị loại', AD_FIRST.amount, 1250000);
+
 console.log('\n── luật tự học ──');
 const { ruleKeyFrom } = await import('../js/categories.js');
 const key = ruleKeyFrom('CK karaoke voi ban be toi nay');

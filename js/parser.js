@@ -54,6 +54,26 @@ const RE_OUT = /(chuyen tien|chuyen khoan|thanh toan|tru tien|ghi no|da chi|chi 
 const RE_IN  = /(nhan tien|nhan duoc|ghi co|cong tien|tien vao|da nhan|credit|nhan ck|duoc chuyen|hoan tien)/;
 const RE_SUCCESS = /(thanh cong|thành công|giao dich thanh cong|chuyen tien thanh cong|hoan tat|successful|success)/;
 
+/* Quảng cáo / mời chào trong ảnh chụp màn hình app ngân hàng, ví điện tử.
+   Đây là nguồn sai số tiền phổ biến nhất: banner "Nhận tới 5.000.000đ"
+   nằm ngay dưới biên lai và trông y hệt một số tiền thật. */
+const RE_PROMO = /(nhan toi|nhan ngay|len toi|len den|toi da|giam toi|giam den|tang toi|tang den|uu dai|khuyen mai|mien lai|tra gop|vay nhanh|vay ngay|lai suat|han muc|vi tra sau|tieu truoc|mo the|mo tai khoan|dang ky ngay|trung thuong|qua tang|voucher|hoan tien toi|hoan den|dac quyen|combo|goi hoi vien)/;
+
+/* Dòng mở đầu phần chân trang: mọi thứ từ đây trở xuống là nút bấm và
+   quảng cáo, không còn thuộc về giao dịch nữa. */
+const RE_FOOTER = /^(xem chi tiet|xem them|ve trang chu|trang chu|tiep tuc|chia se|luu anh|tai bien lai|quay lai|danh gia|dong y|xong)/;
+
+/**
+ * Vị trí dòng bắt đầu phần chân trang, hoặc -1.
+ * Bỏ qua 3 dòng đầu để không nhầm với thanh thông báo ở đỉnh màn hình.
+ */
+function footerIndex(lowLines) {
+  for (let i = 3; i < lowLines.length; i++) {
+    if (RE_FOOTER.test(lowLines[i])) return i;
+  }
+  return -1;
+}
+
 /* ---------------- tiện ích ---------------- */
 const CURRENCY = String.raw`(?:vnd|vnđ|vnd\.|đ|d|₫)`;
 const NUMTOKEN = String.raw`\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?`;
@@ -66,12 +86,26 @@ function lines(text) {
 function amountCandidates(text) {
   const out = [];
   const ls = lines(text);
+  const lows = ls.map(noDia);
+  const fIdx = footerIndex(lows);
 
   ls.forEach((line, li) => {
-    const low = noDia(line);
+    const low  = lows[li];
+    const prev = lows[li - 1] || '';
+    const next = lows[li + 1] || '';
+
     const ctxBalance = RE_BALANCE.test(low);
     const ctxHint    = RE_AMOUNT_HINT.test(low);
     const ctxFee     = RE_FEE.test(low) && !ctxHint;
+    const ctxPromo   = RE_PROMO.test(low);
+
+    /* Ảnh chụp màn hình hay tách nhãn và giá trị thành hai dòng riêng
+       ("Nhận tới" / "5.000.000đ"), nên phải xét cả dòng kề. */
+    const nearBalance = RE_BALANCE.test(prev) || RE_BALANCE.test(next);
+    const nearPromo   = RE_PROMO.test(prev)   || RE_PROMO.test(next);
+    const nearHint    = RE_AMOUNT_HINT.test(prev) || RE_AMOUNT_HINT.test(next);
+    const afterOk     = RE_SUCCESS.test(prev);      // "Chuyển tiền thành công" rồi tới số tiền
+    const inFooter    = fIdx >= 0 && li >= fIdx;
 
     // a) số có đuôi tiền tệ:  -500.000 VND / 500,000đ / 1.200.000 ₫
     const reCur = new RegExp(String.raw`([+\-−–])?\s*(${NUMTOKEN})\s*${CURRENCY}\b`, 'gi');
@@ -80,13 +114,19 @@ function amountCandidates(text) {
     // c) số đứng riêng có dấu phân cách nghìn (ảnh chụp màn hình app hay chỉ hiện "500.000")
     const reBare = new RegExp(String.raw`(?:^|[^\d.,])([+\-−–])?\s*(\d{1,3}(?:[.,]\d{3})+)(?![\d.,])`, 'g');
 
-    const push = (sign, numStr, bonus) => {
+    const push = (sign, numStr, bonus, pos) => {
       const value = parseAmount(numStr);
       if (!isFinite(value) || value === 0) return;
       let score = bonus;
-      if (ctxHint)    score += 5;
-      if (ctxBalance) score -= 9;
-      if (ctxFee)     score -= 7;
+      if (ctxHint)         score += 5;
+      else if (nearHint)   score += 3;
+      if (ctxBalance)      score -= 9;
+      else if (nearBalance) score -= 6;
+      if (ctxFee)          score -= 7;
+      if (ctxPromo)        score -= 10;
+      else if (nearPromo)  score -= 8;
+      if (inFooter)        score -= 5;
+      if (afterOk)         score += 5;
       if (sign)       score += 3;
       if (value >= 1000) score += 2;
       if (value < 1000)  score -= 4;
@@ -95,13 +135,14 @@ function amountCandidates(text) {
       out.push({
         value: Math.abs(value),
         sign: /[\-−–]/.test(sign || '') ? -1 : (sign === '+' ? 1 : 0),
-        score, line, lineIndex: li, isFee: ctxFee, isBalance: ctxBalance,
+        score, line, lineIndex: li, pos: pos || 0,
+        isFee: ctxFee, isBalance: ctxBalance, isPromo: ctxPromo || nearPromo || inFooter,
       });
     };
 
-    for (const m of line.matchAll(reCur))  push(m[1], m[2], 6);
-    for (const m of low.matchAll(reLbl))   push(m[1], m[2], 7);
-    for (const m of line.matchAll(reBare)) push(m[1], m[2], 1);
+    for (const m of line.matchAll(reCur))  push(m[1], m[2], 6, m.index);
+    for (const m of low.matchAll(reLbl))   push(m[1], m[2], 7, m.index);
+    for (const m of line.matchAll(reBare)) push(m[1], m[2], 1, m.index);
   });
 
   // gộp trùng (cùng giá trị trên cùng dòng) — giữ điểm cao nhất
@@ -109,9 +150,14 @@ function amountCandidates(text) {
   for (const c of out) {
     const k = c.lineIndex + '|' + c.value;
     const prev = seen.get(k);
-    if (!prev || c.score > prev.score) seen.set(k, { ...c, sign: c.sign || prev?.sign || 0 });
+    if (!prev || c.score > prev.score) {
+      seen.set(k, { ...c, sign: c.sign || prev?.sign || 0, pos: Math.min(c.pos, prev?.pos ?? c.pos) });
+    }
   }
-  return [...seen.values()].sort((a, b) => b.score - a.score || b.value - a.value);
+  /* Hoà điểm thì lấy số XUẤT HIỆN TRƯỚC, không lấy số lớn nhất: trên biên lai
+     số tiền giao dịch luôn nằm trên, quảng cáo nằm dưới. */
+  return [...seen.values()].sort(
+    (a, b) => b.score - a.score || a.lineIndex - b.lineIndex || a.pos - b.pos);
 }
 
 /* ---------------- ngày giờ ---------------- */
@@ -166,6 +212,57 @@ const CONTENT_LABELS = [
   'chi tiet giao dich', 'chi tiet', 'ghi chu', 'message', 'description', 'remark', 'content', 'loi nhan',
 ];
 
+/* Mọi nhãn hay gặp trên biên lai — dùng để nhận ra ảnh chụp kiểu hai cột */
+const ALL_LABELS = [
+  ...CONTENT_LABELS,
+  'nguoi nhan', 'ten nguoi nhan', 'nguoi huong thu', 'nguoi thu huong', 'tai khoan nhan',
+  'den tai khoan', 'tk nhan', 'ben nhan', 'nguoi gui', 'nguoi chuyen', 'tai khoan nguon',
+  'tai khoan thu huong', 'nha cung cap', 'cua hang', 'merchant',
+  'so tien', 'thoi gian', 'ngay giao dich', 'ngay', 'ma giao dich', 'ma gd', 'ma tham chieu',
+  'ngan hang nhan', 'ngan hang', 'tai khoan', 'phi giao dich', 'phi', 'loai giao dich',
+  'hinh thuc', 'trang thai', 'so du',
+];
+
+const flat = (x) => x.replace(/[:：\s]/g, '');
+
+/** Dòng chỉ có mỗi cái nhãn, không kèm giá trị */
+function isLabelOnly(low) {
+  const t = flat(low);
+  return !!t && ALL_LABELS.some(l => flat(l) === t);
+}
+
+/** Dòng mở đầu bằng "nhãn:" rồi mới tới giá trị */
+function startsWithLabel(low) {
+  return ALL_LABELS.some(l => new RegExp('^' + l + '\\s*[:：]').test(low));
+}
+
+const RE_HAS_MONEY = new RegExp(String.raw`\d[\d.,]*\s*(?:vnd|vnđ|đ|₫)\b`, 'i');
+
+/**
+ * Ảnh chụp màn hình app hay xếp TOÀN BỘ nhãn ở cột trái rồi mới tới toàn bộ
+ * giá trị ở cột phải, nên OCR đọc ra một khối nhãn liền nhau rồi một khối giá
+ * trị — ghép "nhãn + dòng kế tiếp" sẽ sai hoàn toàn.
+ * Khi gặp kiểu đó, lấy dòng chữ tự do dài nhất (trước phần chân trang) làm
+ * nội dung chuyển khoản.
+ */
+function freeTextLine(ls, lows, fIdx) {
+  let best = '';
+  const end = fIdx >= 0 ? fIdx : ls.length;
+  for (let i = 0; i < end; i++) {
+    const t = ls[i].replace(/^[•▪●\-*\s]+/, '').trim();
+    const low = lows[i];
+    if (t.length < 10) continue;
+    if (t.split(/\s+/).length < 3) continue;
+    if (isLabelOnly(low) || startsWithLabel(low)) continue;
+    if (RE_BALANCE.test(low) || RE_FEE.test(low) || RE_PROMO.test(low)) continue;
+    if (RE_SUCCESS.test(low)) continue;          // tiêu đề "Chuyển tiền thành công"
+    if (RE_HAS_MONEY.test(t)) continue;
+    if (!/[a-zà-ỹ]/.test(t)) continue;           // TOÀN CHỮ HOA -> là tên người, không phải nội dung
+    if (t.length > best.length) best = t;
+  }
+  return best;
+}
+
 function extractContent(text) {
   const ls = lines(text);
   for (let i = 0; i < ls.length; i++) {
@@ -178,8 +275,9 @@ function extractContent(text) {
         const start = ls[i].length - m[2].length;
         return ls[i].slice(start).trim();
       }
-      // nhãn đứng riêng một dòng -> lấy dòng kế tiếp
-      if (low.replace(/[:：\s]/g, '') === lab.replace(/\s/g, '') && ls[i + 1]) {
+      // nhãn đứng riêng một dòng -> lấy dòng kế tiếp,
+      // TRỪ KHI đang ở giữa một khối nhãn (ảnh chụp kiểu hai cột)
+      if (flat(low) === flat(lab) && ls[i + 1] && !inLabelBlock(ls, i)) {
         return ls[i + 1].trim();
       }
     }
@@ -190,7 +288,17 @@ function extractContent(text) {
   // kiểu MB: "|ND: xxx" hoặc cuối chuỗi sau dấu |
   m = String(text).match(/\|\s*(?:ND|Noi dung)\s*[:]?\s*([^|]+)/i);
   if (m) return m[1].trim();
+
+  // ảnh chụp kiểu hai cột -> lấy dòng chữ tự do dài nhất
+  const lows = ls.map(noDia);
+  if (ls.some((_, i) => inLabelBlock(ls, i))) return freeTextLine(ls, lows, footerIndex(lows));
   return '';
+}
+
+/** Dòng i là nhãn, và dòng ngay trên hoặc ngay dưới cũng là nhãn */
+function inLabelBlock(ls, i) {
+  if (!isLabelOnly(noDia(ls[i] || ''))) return false;
+  return isLabelOnly(noDia(ls[i - 1] || '')) || isLabelOnly(noDia(ls[i + 1] || ''));
 }
 
 /* ---------------- người nhận / đối tác ---------------- */
@@ -209,9 +317,9 @@ function extractParty(text) {
         const start = ls[i].length - m[2].length;
         return ls[i].slice(start).trim().replace(/\s{2,}/g, ' ');
       }
-      if (low.replace(/[:：\s]/g, '') === lab.replace(/\s/g, '') && ls[i + 1]) {
+      if (flat(low) === flat(lab) && ls[i + 1] && !inLabelBlock(ls, i)) {
         const nx = ls[i + 1].trim();
-        if (nx.length > 2 && !/^\d+$/.test(nx)) return nx;
+        if (nx.length > 2 && !/^\d+$/.test(nx) && !isLabelOnly(noDia(nx))) return nx;
       }
     }
   }
@@ -277,6 +385,23 @@ export function parseOne(text, opts = {}) {
   if (content) conf += 0.12;
   if (bank) conf += 0.06;
   if (RE_SUCCESS.test(hay)) conf += 0.06;
+
+  /* Có số tiền khác GIỐNG HỆT về mọi dấu hiệu (không phải số dư, không phải
+     phí, không phải quảng cáo, cùng có hay cùng không có dấu +/-) mà điểm lại
+     bám sát -> không chắc đâu mới là khoản thật. Hạ độ tin cậy xuống dưới
+     ngưỡng tự ghi để app hỏi lại người dùng.
+     Số dư hay quảng cáo thì đã bị loại bằng ngữ cảnh rồi, không tính là mập mờ. */
+  const sameClass = (a, b) =>
+    !!a.isBalance === !!b.isBalance &&
+    !!a.isFee     === !!b.isFee &&
+    !!a.isPromo   === !!b.isPromo &&
+    (a.sign === 0) === (b.sign === 0);
+  const runnerUp = best ? cands.find(c => c.value !== best.value && sameClass(best, c)) : null;
+  if (best && runnerUp && best.score - runnerUp.score <= 3) {
+    conf -= 0.25;
+    warnings.push(`Có số tiền khác cũng giống khoản thật: ${runnerUp.value.toLocaleString('vi-VN')} ₫`);
+  }
+
   conf = Math.max(0, Math.min(1, conf));
 
   const ts = dt ? dt.getTime() : Date.now();
@@ -285,8 +410,13 @@ export function parseOne(text, opts = {}) {
 
   // Văn bản dùng để đoán hạng mục khi không có nội dung CK rõ ràng:
   // bỏ các dòng "số dư", "phí", để không bị đoán nhầm sang hạng mục Phí.
-  const searchText = lines(raw)
-    .filter(l => { const lo = noDia(l); return !RE_BALANCE.test(lo) && !RE_FEE.test(lo); })
+  const rawLines = lines(raw);
+  const rawLows  = rawLines.map(noDia);
+  const fIdx     = footerIndex(rawLows);
+  const searchText = rawLines
+    // bỏ hẳn phần chân trang: nút bấm và quảng cáo không nói gì về khoản chi
+    .filter((l, i) => fIdx < 0 || i < fIdx)
+    .filter((l, i) => !RE_BALANCE.test(rawLows[i]) && !RE_FEE.test(rawLows[i]))
     .join(' · ');
 
   return {
