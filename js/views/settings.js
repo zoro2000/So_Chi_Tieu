@@ -3,7 +3,6 @@
    ============================================================ */
 
 import * as store from '../store.js';
-import * as db from '../db.js';
 import * as sync from '../sync.js';
 import { makeCategory } from '../categories.js';
 import { openSheet, confirmSheet, toast } from '../ui.js';
@@ -316,16 +315,25 @@ export async function render(ctx) {
   $('[data-wipe]', R).onclick = async () => {
     const ok = await confirmSheet({
       title: 'Xoá toàn bộ dữ liệu?',
-      message: `Sẽ xoá ${nTx} giao dịch, mọi hạng mục tự tạo và quy tắc đã học. Không thể hoàn tác.`,
+      message: `Sẽ xoá ${nTx} giao dịch, mọi hạng mục tự tạo và quy tắc đã học. Không thể hoàn tác.`
+             + (sync.isOn() ? ' Bản sao lưu trên Google cũng bị dọn theo ở lần đồng bộ ngay sau đó.' : ''),
       confirmLabel: 'Xoá tất cả', danger: true,
     });
     if (!ok) return;
-    await db.wipe();
-    store.state.txCache.clear();
-    store.state.categories = []; store.state.rules = [];
-    await store.init();
-    toast('Đã xoá sạch dữ liệu');
+    await store.wipeAll();
     ctx.go('overview');
+
+    if (!sync.isOn()) { toast('Đã xoá sạch dữ liệu'); return; }
+    // Đẩy thẳng kèm force: chốt chống teo của Apps Script chắc chắn sẽ chặn
+    // một bản 0 giao dịch, mà ở đây thì chính người dùng vừa xác nhận xoá.
+    toast('Đã xoá trên máy, đang dọn bản sao lưu trên Google…');
+    sync.resetHash();
+    try {
+      await sync.push(true);
+      toast('Đã xoá sạch, cả trên máy lẫn trên Google');
+    } catch (err) {
+      toast('Đã xoá trên máy. Chưa dọn được Google (' + (err?.message || 'lỗi mạng') + ') — bấm ↻ để thử lại.');
+    }
   };
 }
 

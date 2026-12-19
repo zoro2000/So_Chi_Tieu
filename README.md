@@ -205,9 +205,15 @@ hỏng máy, đổi máy. Có ba lớp bảo vệ, dùng được đồng thời
 đồng bộ về một nơi, nên mở ở đâu cũng thấy đủ.
 
 Tab **GiaoDich** trong Sheet không chỉ để xem: **xoá cả một hàng ở đó là xoá hẳn giao dịch**
-ở lần đồng bộ sau. Mất quá nhiều dòng cùng lúc (trên 3 dòng và trên 20% tổng số) thì app
-không tự xoá — nó hoãn việc đẩy lên để khỏi ghi đè thao tác của bạn, rồi hỏi lại khi bạn
-bấm *Đồng bộ ngay*. Sửa ô thì không có tác dụng, vì tab này bị ghi đè mỗi lần đồng bộ.
+ở lần đồng bộ sau. Mất quá nhiều dòng cùng lúc (trên 3 dòng và trên 20% tổng số), hoặc
+**xoá sạch cả bảng**, thì app không tự xoá — nó hoãn việc đẩy lên để khỏi ghi đè thao tác
+của bạn, rồi hỏi lại khi bạn bấm **↻**. Sửa ô thì không có tác dụng, vì tab này bị ghi đè
+mỗi lần đồng bộ.
+
+Muốn **xoá sạch làm lại từ đầu**, dùng **Cài đặt → Xoá dữ liệu**. Nút đó ghi bia mộ cho
+mọi thứ vừa xoá rồi dọn luôn bản sao lưu trên Drive — xoá trắng mà không có bia mộ thì
+lần kéo dữ liệu về kế tiếp sẽ nhập nguyên bản sao lưu trở lại, vì không còn gì nói rằng
+những bản ghi đó đã bị xoá có chủ đích.
 
 **Làm mới ngay khi cần.** Nút **↻** ở góc phải thanh tiêu đề có mặt ở mọi màn hình, và
 vuốt xuống khi đang ở đầu trang cũng làm điều y hệt: kéo hộp thư + bản sao lưu về, ghi các
@@ -271,7 +277,7 @@ node tools/test-ocr.js   # OCR thật: vẽ biên lai giả → đọc → bóc 
 node tools/test-sync.js  # đồng bộ: phím tắt → hộp thư → sổ → Drive → xoá → khôi phục
 ```
 
-Kết quả hiện tại: `npm test` **56/56**, `smoke.js` **48/48**, `test-sync.js` **59/59**,
+Kết quả hiện tại: `npm test` **56/56**, `smoke.js` **48/48**, `test-sync.js` **78/78**,
 `test-ocr.js` **5/5** (OCR mất ~1,8 giây cho một biên lai).
 
 `test-sync.js` tự dựng máy chủ giả đúng giao thức của Apps Script rồi diễn lại trọn vòng đời:

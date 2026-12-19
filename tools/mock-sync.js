@@ -11,7 +11,8 @@ import { createHash } from 'node:crypto';
 const PORT = Number(process.argv[2]) || 8111;
 const TOKEN = process.argv[3] || 'token-thu-nghiem-123456789';
 
-const db = { backup: null, inbox: [], mirror: [] };   // mirror = cột id của tab GiaoDich
+const db = { backup: null, inbox: [], mirror: [], mirrorWritten: false };
+// mirror = cột id của tab GiaoDich; mirrorWritten = tab đã từng được ghi (tức là đã tồn tại)
 const bam = t => createHash('sha256').update(t).digest('base64url').slice(0, 22);
 let seq = 0;
 
@@ -43,13 +44,18 @@ function handle(req, res, params) {
     case 'pull': {
       const txs = db.backup?.transactions || [];
       const present = new Set(db.mirror);
+      // Tab chưa từng được ghi -> không kết luận gì. Đã ghi rồi mà giờ rỗng
+      // -> người dùng vừa xoá sạch bảng, phải báo lên chứ không lờ đi.
+      const trong = db.mirrorWritten && !db.mirror.length && txs.length > 0;
       return send(res, {
         ok: true, data: db.backup,
         inbox: pending().map(({ id, at, src, text }) => ({ id, at, src, text })),
         deleted: {
-          ids: db.mirror.length ? txs.filter(t => !present.has(t.id)).map(t => t.id) : [],
+          ids: trong ? txs.map(t => t.id)
+             : db.mirror.length ? txs.filter(t => !present.has(t.id)).map(t => t.id) : [],
           mirrorRows: db.mirror.length,
           backupRows: txs.length,
+          mirrorEmpty: trong,
         },
       });
     }
@@ -66,6 +72,7 @@ function handle(req, res, params) {
       }
       db.backup = d;
       db.mirror = (d.transactions || []).map(t => t.id);   // tab GiaoDich bị ghi đè toàn bộ
+      db.mirrorWritten = true;
       return send(res, { ok: true, saved: (d.transactions || []).length });
     }
 

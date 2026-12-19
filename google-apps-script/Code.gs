@@ -179,14 +179,30 @@ function doPull() {
  * có chốt an toàn và có chỗ để hỏi lại người dùng.
  */
 function missingFromMirror(backup) {
-  var kq = { ids: [], mirrorRows: 0, backupRows: 0 };
+  var kq = { ids: [], mirrorRows: 0, backupRows: 0, mirrorEmpty: false };
   if (!backup || !backup.transactions || !backup.transactions.length) return kq;
   kq.backupRows = backup.transactions.length;
 
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TAB_TX);
   if (!sh) return kq;                        // chưa từng đẩy lên -> không kết luận gì
   var last = sh.getLastRow();
-  if (last < 2) return kq;                   // tab trống -> không coi là "xoá hết"
+
+  if (last < 2) {
+    /* Tab có mặt nhưng không còn dòng dữ liệu nào.
+       Tab này chỉ do mirrorTransactions tạo ra, và lần tạo đầu tiên đã ghi
+       luôn cả dữ liệu, nên "có tab mà rỗng" nghĩa là người dùng vừa quét
+       chọn và xoá sạch. Trước đây trường hợp này bị bỏ qua — thành ra xoá
+       HẾT là thao tác duy nhất không có tác dụng: app đẩy lên lại và bảng
+       tự đầy trở lại ngay sau đó.
+       Vẫn không tự xoá: chỉ báo sự thật, app sẽ hỏi lại người dùng. */
+    kq.mirrorEmpty = true;
+    for (var k = 0; k < backup.transactions.length; k++) {
+      if (backup.transactions[k] && backup.transactions[k].id) {
+        kq.ids.push(backup.transactions[k].id);
+      }
+    }
+    return kq;
+  }
 
   kq.mirrorRows = last - 1;
   var vals = sh.getRange(2, COL_ID, last - 1, 1).getValues();

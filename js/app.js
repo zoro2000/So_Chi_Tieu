@@ -190,25 +190,28 @@ const DEL_SAFE_RATIO = 0.2;   // hoặc tới 20% tổng số giao dịch
  * @param {{ids:string[], mirrorRows:number, backupRows:number}} info
  */
 async function onSheetDeleted(info, { silent }) {
-  const { ids, mirrorRows, backupRows } = info;
+  const { ids, backupRows, mirrorEmpty } = info;
   if (!ids.length) return 0;
 
-  // Bản chiếu trống hoặc chưa từng ghi -> không kết luận được, bỏ qua.
-  if (!mirrorRows) return 0;
-
   const ratio = backupRows ? ids.length / backupRows : 1;
-  const risky = ids.length > DEL_SAFE_MAX && ratio > DEL_SAFE_RATIO;
+  // Xoá sạch cả bảng thì luôn luôn hỏi, không bao giờ tự xoá theo.
+  const risky = mirrorEmpty || (ids.length > DEL_SAFE_MAX && ratio > DEL_SAFE_RATIO);
 
   if (risky) {
     // Chạy ngầm thì không hỏi; cứ để đó, lần đồng bộ có mặt người dùng sẽ hỏi.
     if (silent) {
-      toast(`Google Sheet thiếu ${ids.length} dòng — mở Cài đặt → Đồng bộ ngay để xác nhận`);
+      toast(mirrorEmpty
+        ? 'Tab GiaoDich đang trống — bấm ↻ để xác nhận có xoá theo không'
+        : `Google Sheet thiếu ${ids.length} dòng — bấm ↻ để xác nhận`);
       return 0;
     }
     const okDel = await confirmSheet({
       title: 'Xoá ' + ids.length + ' giao dịch?',
-      message: `Trong Google Sheet đang thiếu ${ids.length} trên ${backupRows} dòng. `
-             + 'Nếu đúng là bạn vừa xoá chúng thì app sẽ xoá theo. '
+      message: (mirrorEmpty
+          ? `Tab GiaoDich trong Google Sheet đang trống, trong khi bản sao lưu vẫn có ${backupRows} giao dịch. `
+          + 'Nếu đúng là bạn vừa xoá sạch bảng thì app sẽ xoá theo — cả trên máy lẫn trong bản sao lưu. '
+          : `Trong Google Sheet đang thiếu ${ids.length} trên ${backupRows} dòng. `
+          + 'Nếu đúng là bạn vừa xoá chúng thì app sẽ xoá theo. ')
              + 'Nếu bạn chỉ lỡ tay quét chọn, hoặc vừa chèn/xoá cột trong bảng tính, '
              + 'hãy bấm Huỷ rồi hoàn tác trong Google Sheet (Ctrl+Z) trước đã.',
       confirmLabel: 'Xoá ' + ids.length + ' giao dịch',

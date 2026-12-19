@@ -168,10 +168,19 @@ try {
 
   /* ---------- chốt an toàn ---------- */
   console.log('\n── chốt an toàn ──');
+  /* Xoá sạch cả bảng: phải ĐƯỢC BÁO LÊN (trước đây bị lờ đi, nên app đẩy lên
+     lại và bảng tự đầy trở lại — "xoá hết" là thao tác duy nhất vô tác dụng),
+     nhưng chạy ngầm thì không tự xoá theo, phải chờ người dùng xác nhận. */
   await callSync({ action: '__xoaSach' });
+  ok('bảng tính trống được báo là đã xoá hết',
+     (await B.ev('window.__app.sync.pull()'))?.deleted?.mirrorEmpty === true);
   const rEmpty = await B.ev('window.__app.runSync({ silent: true })');
-  ok('bảng tính trống thì KHÔNG xoá gì', rEmpty?.removed === 0, JSON.stringify({ removed: rEmpty?.removed }));
+  ok('chạy ngầm thì chưa xoá vội', rEmpty?.removed === 0, JSON.stringify({ removed: rEmpty?.removed }));
   ok('sổ vẫn còn 10 giao dịch', (await B.ev('(async()=>(await window.__app.store.allTx()).length)()')) === 10);
+  ok('và KHÔNG đẩy lên — bảng tính vẫn trống, không tự đầy lại',
+     rEmpty?.held === true && (await callSync({ action: 'ping' })).giaoDichDaLuu === 10
+     && (await B.ev('window.__app.sync.pull()'))?.deleted?.ids?.length === 10,
+     JSON.stringify({ held: rEmpty?.held }));
 
   await B.ev('window.__app.sync.push()');            // dựng lại bản chiếu
   const tam = mau.slice(2);                          // 8 dòng mẫu còn lại
@@ -207,6 +216,51 @@ try {
   ok('khôi phục đủ 2 giao dịch còn lại', restored.n === 2, JSON.stringify(restored));
   ok('khoản đã xoá không trở về', !restored.ten.includes('Ăn uống'), JSON.stringify(restored.ten));
   ok('hạng mục cũng về theo', restored.ten.some(x => /Điện nước/.test(x)), JSON.stringify(restored.ten));
+
+  /* ---------- "Xoá toàn bộ dữ liệu" trong app phải sống sót qua đồng bộ ---------- */
+  console.log('\n── xoá sạch từ trong app ──');
+  /* Xoá trắng kho mà không để lại bia mộ thì vô nghĩa khi đã bật đồng bộ:
+     syncNow kéo về TRƯỚC khi đẩy lên, nên cả bản sao lưu được nhập ngược lại. */
+  await B.ev(`(async()=>{const S=window.__app.store;
+      for (let i=0;i<4;i++) await S.addTx({amount:(i+1)*5000,direction:'expense',
+        ts:Date.now()-i*36e5,content:'Xoa thu '+i,categoryId:'c_food',source:'manual'});
+      await S.learnRule('CK karaoke voi ban be', 'c_fun');})()`);
+  await B.ev('window.__app.sync.push()');
+  const truocWipe = await B.ev('(async()=>(await window.__app.store.allTx()).length)()');
+  ok('đã dựng sổ và đẩy lên trước khi xoá', truocWipe === 6, String(truocWipe));
+  ok('luật tự học cũng lên Google',
+     (await B.ev('window.__app.sync.pull()'))?.data?.rules?.length >= 1);
+
+  const sauWipe = await B.ev(`(async()=>{const S=window.__app.store;
+      const bao = await S.wipeAll();
+      return { bao, n: (await S.allTx()).length, luat: S.state.rules.length,
+               hangMuc: S.state.categories.length };})()`);
+  ok('wipeAll xoá hết giao dịch trên máy', sauWipe.n === 0, JSON.stringify(sauWipe));
+  ok('wipeAll xoá cả luật tự học', sauWipe.luat === 0, JSON.stringify(sauWipe));
+  ok('nhưng GIỮ hạng mục mặc định để app còn dùng được', sauWipe.hangMuc >= 25, JSON.stringify(sauWipe));
+  ok('giữ nguyên cấu hình đồng bộ', await B.ev('window.__app.sync.isOn()'));
+
+  /* Chỗ hiểm: KHÔNG đẩy lên ngay (mất mạng, hoặc app bị đóng trước khi đẩy).
+     syncNow kéo về TRƯỚC khi đẩy lên, nên lúc này bản sao lưu trên Google vẫn
+     còn nguyên 6 giao dịch. Không có bia mộ thì cả 6 được coi là "bản ghi mới"
+     và nhập ngược vào sổ — nút "Xoá toàn bộ dữ liệu" thành ra vô tác dụng. */
+  ok('bản sao lưu trên Google vẫn còn nguyên, chưa đẩy gì lên',
+     (await callSync({ action: 'ping' })).giaoDichDaLuu === 6);
+
+  const sauDongBo = await B.ev('window.__app.runSync({ silent: true })');
+  ok('đồng bộ lại KHÔNG kéo dữ liệu cũ về', sauDongBo?.error == null
+     && (await B.ev('(async()=>(await window.__app.store.allTx()).length)()')) === 0,
+     JSON.stringify(sauDongBo));
+  ok('luật tự học cũng không sống lại',
+     (await B.ev('window.__app.store.state.rules.length')) === 0);
+  ok('và lần đẩy ngay sau đó dọn luôn bản sao lưu',
+     (await callSync({ action: 'ping' })).giaoDichDaLuu === 0);
+
+  /* Bia mộ của luật không được chặn vĩnh viễn: dạy lại thì phải nhận. */
+  await B.ev(`window.__app.store.learnRule('CK karaoke voi ban be', 'c_fun')`);
+  ok('dạy lại luật cũ thì vẫn nhận', (await B.ev('window.__app.store.state.rules.length')) === 1);
+  await B.ev(`(async()=>{const S=window.__app.store;
+      for (const r of [...S.state.rules]) await S.deleteRule(r.id);})()`);
 
   /* ---------- chống trùng ở hộp thư ---------- */
   console.log('\n── phím tắt bắn hai lần ──');
@@ -256,12 +310,36 @@ try {
   ok('app vẫn chạy bình thường sau đó',
      (await B.ev('(async()=>(await window.__app.store.allTx()).length)()')) === 2);
 
+  /* ---------- người dùng xoá sạch bảng rồi bấm đồng ý ---------- */
+  console.log('\n── xoá sạch bảng tính, có mặt người dùng ──');
+  await B.ev('window.__app.sync.push(true)');        // dựng lại bản chiếu 2 dòng
+  await callSync({ action: '__xoaSach' });
+  const hoiXoa = await B.ev(`(async()=>{
+      const p = window.__app.runSync({ silent: false });
+      await new Promise(r => setTimeout(r, 800));
+      const sh = document.querySelector('.sheet');
+      const tieuDe = sh?.querySelector('h2')?.textContent || '';
+      const loi = sh?.querySelector('p')?.textContent || '';
+      sh?.querySelector('[data-ok]')?.click();
+      const r = await p;
+      return { hoi: !!sh, tieuDe, loi, removed: r?.removed };
+    })()`);
+  ok('app HỎI trước khi xoá theo', hoiXoa.hoi === true, JSON.stringify(hoiXoa));
+  ok('nói rõ tab GiaoDich đang trống', /trống/i.test(hoiXoa.loi), hoiXoa.loi);
+  ok('bấm đồng ý thì xoá đúng 2 giao dịch', hoiXoa.removed === 2, JSON.stringify(hoiXoa));
+  ok('sổ trên máy đã sạch',
+     (await B.ev('(async()=>(await window.__app.store.allTx()).length)()')) === 0);
+  ok('bản sao lưu trên Google cũng sạch theo',
+     (await callSync({ action: 'ping' })).giaoDichDaLuu === 0);
+  ok('đồng bộ lại không dựng lại gì',
+     (await B.ev('window.__app.runSync({ silent: true })'))?.merged?.txAdded === 0);
+
   /* ---------- lỗi mạng không làm hỏng app ---------- */
   console.log('\n── chịu lỗi ──');
   await B.ev(`window.__app.store.savePrefs({ sync: { url: 'https://127.0.0.1:9/exec', token: 'x', auto: true } })`);
   const failed = await B.ev('window.__app.sync.syncNow({ silent: true })');
   ok('mất mạng thì báo lỗi êm, không ném ngoại lệ', failed?.pushed === false && !!failed?.error, JSON.stringify(failed));
-  ok('app vẫn hoạt động sau lỗi', (await B.ev('(async()=>(await window.__app.store.allTx()).length)()')) === 2);
+  ok('app vẫn hoạt động sau lỗi', (await B.ev('(async()=>(await window.__app.store.allTx()).length)()')) === 0);
 
   const errs = B.logs.filter(l => !/favicon|sw\.js|vibrate/i.test(l));
   ok('không có ngoại lệ JavaScript', errs.length === 0, errs.slice(0, 3).join(' | '));

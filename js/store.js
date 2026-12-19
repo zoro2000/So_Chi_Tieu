@@ -92,13 +92,18 @@ export async function learnRule(text, categoryId) {
     const r = { id: uid('rule'), key, categoryId, hits: 1, createdAt: Date.now() };
     state.rules.push(r);
     await db.put(STORE.rule, r);
+    await db.del(STORE.tomb, 'rule:' + key);   // dạy lại thì bia mộ cũ hết hiệu lực
   }
   emit();
   return key;
 }
 export async function deleteRule(id) {
+  const r = state.rules.find(x => x.id === id);
   await db.del(STORE.rule, id);
-  state.rules = state.rules.filter(r => r.id !== id);
+  // Luật được hợp nhất theo "key" và chỉ gộp thêm, nên không có bia mộ thì
+  // lần kéo dữ liệu về kế tiếp sẽ dựng lại đúng luật vừa xoá.
+  if (r?.key) await db.put(STORE.tomb, { key: 'rule:' + r.key, kind: 'rule', deletedAt: Date.now() });
+  state.rules = state.rules.filter(x => x.id !== id);
   emit();
 }
 
@@ -423,7 +428,8 @@ export async function mergeRemote(remote) {
   /* ----- luật tự học ----- */
   const localRules = await db.all(STORE.rule);
   const ruleKeys = new Set(localRules.map(r => r.key));
-  const rulePut = (remote.rules || []).filter(r => r?.key && !ruleKeys.has(r.key));
+  const rulePut = (remote.rules || [])
+    .filter(r => r?.key && !ruleKeys.has(r.key) && !tombMap.has('rule:' + r.key));
   if (rulePut.length) { await db.putMany(STORE.rule, rulePut); report.ruleAdded = rulePut.length; }
 
   state.txCache.clear();
@@ -431,6 +437,45 @@ export async function mergeRemote(remote) {
   state.rules = await db.all(STORE.rule);
   emit();
   return report;
+}
+
+/**
+ * Xoá sạch sổ — nhưng ĐỂ LẠI BIA MỘ cho mọi thứ vừa xoá.
+ *
+ * Xoá trắng kho (db.wipe) là chưa đủ khi đã bật đồng bộ: lần kéo dữ liệu về
+ * kế tiếp chạy TRƯỚC lần đẩy lên, nên toàn bộ bản sao lưu trên Google sẽ
+ * được coi là "bản ghi mới" và nhập ngược lại vào sổ. Có bia mộ thì những
+ * bản ghi đó bị bỏ qua, và lần đẩy lên sau đó dọn luôn bản sao lưu.
+ *
+ * Giữ nguyên: cấu hình đồng bộ và các hạng mục mặc định — xoá hạng mục mặc
+ * định thì app không còn gì để phân loại, mà bia mộ của chúng cũng sẽ giết
+ * luôn bộ hạng mục vừa dựng lại.
+ */
+export async function wipeAll() {
+  const now = Date.now();
+  const tombs = [];
+
+  const txs = await db.all(STORE.tx);
+  for (const t of txs) tombs.push({ key: 'tx:' + t.id, id: t.id, kind: 'tx', deletedAt: now });
+
+  const cats = await db.all(STORE.cat);
+  const seedIds = new Set(seedCategories().map(c => c.id));
+  const riengCats = cats.filter(c => !seedIds.has(c.id));
+  for (const c of riengCats) tombs.push({ key: 'cat:' + c.id, id: c.id, kind: 'cat', deletedAt: now });
+
+  const rules = await db.all(STORE.rule);
+  for (const r of rules) if (r.key) tombs.push({ key: 'rule:' + r.key, kind: 'rule', deletedAt: now });
+
+  await db.clear(STORE.tx);
+  await db.clear(STORE.rule);
+  for (const c of riengCats) await db.del(STORE.cat, c.id);
+  if (tombs.length) await db.putMany(STORE.tomb, tombs);
+
+  state.txCache.clear();
+  state.categories = (await db.all(STORE.cat)).sort((a, b) => a.order - b.order);
+  state.rules = [];
+  emit();
+  return { tx: txs.length, cat: riengCats.length, rule: rules.length };
 }
 
 export async function importAll(data, { merge = true } = {}) {

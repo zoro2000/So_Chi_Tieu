@@ -140,11 +140,22 @@ URL không đổi.
 của tab này với bản sao lưu; hàng nào biến mất thì giao dịch tương ứng bị xoá và được ghi
 "bia mộ" nên không sống lại. Có hai chốt an toàn:
 
-- Tab trống hoặc chưa từng được ghi → app **không xoá gì**, vì không phân biệt được
-  "bạn xoá hết" với "bảng tính hỏng".
-- Mất quá nhiều (trên 3 dòng **và** trên 20% tổng số) → app **không tự xoá**. Nó hoãn cả
-  việc đẩy dữ liệu lên để khỏi ghi đè lên thao tác của bạn, rồi hỏi lại khi bạn bấm
-  **Cài đặt → Đồng bộ ngay**. Lỡ tay thì cứ Ctrl+Z trong Google Sheet là xong.
+- **Chưa từng được ghi** (tab chưa tồn tại) → app **không kết luận gì**. Đây là lần
+  đồng bộ đầu tiên, chứ không phải bạn vừa xoá.
+- **Xoá quá nhiều cùng lúc** — trên 3 dòng *và* trên 20% tổng số, hoặc **xoá sạch cả
+  bảng** → app **không tự xoá**. Nó hoãn cả việc đẩy dữ liệu lên để khỏi ghi đè lên
+  thao tác của bạn, rồi hỏi lại khi bạn bấm **↻**. Lỡ tay thì cứ Ctrl+Z trong Google
+  Sheet trước khi trả lời.
+
+> Xoá sạch cả tab `GiaoDich` **trước đây không có tác dụng**: app coi tab rỗng là
+> "chưa từng ghi", nên nó đẩy sổ lên lại và bảng tự đầy trở lại ngay. Nay tab rỗng mà
+> bản sao lưu vẫn còn dữ liệu được hiểu đúng là "người dùng vừa xoá hết" — app hỏi,
+> và trong lúc chờ bạn trả lời thì **không đẩy gì lên**, nên bảng vẫn trống.
+
+**Muốn xoá sạch để làm lại từ đầu** thì làm trong app: **Cài đặt → Xoá dữ liệu → Xoá
+toàn bộ giao dịch & hạng mục**. Cách đó ghi bia mộ cho mọi thứ vừa xoá rồi dọn luôn
+bản sao lưu trên Drive, nên không có gì sống lại. Xoá tay trong bảng tính cũng được,
+chỉ là phải trả lời thêm một câu hỏi.
 
 **Sửa ô trong tab GiaoDich thì không có tác dụng.** Mỗi lần đồng bộ, tab này bị ghi đè
 toàn bộ từ bản sao lưu. Muốn sửa số tiền, hạng mục hay ghi chú thì sửa trong app.
