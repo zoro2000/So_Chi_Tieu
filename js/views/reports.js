@@ -8,7 +8,8 @@
 
 import * as store from '../store.js';
 import { columnChart, lineChart, dataTable, vizBlock, rankBars } from '../charts.js';
-import { fmtVND, fmtShort, fmtPct, monthLabel, monthRange, addMonths, esc, MONTHS_VI } from '../util.js';
+import { fmtVND, fmtShort, fmtPct, monthLabel, monthRange, addMonths, esc, MONTHS_VI,
+         dayLabel, daysInMonth, monthKey, dayKey } from '../util.js';
 import { deltaHTML } from './overview.js';
 
 let tab = 'month';          // month | year | category
@@ -70,6 +71,30 @@ async function monthReport(ctx, mk) {
     value: r.total, count: r.count,
   }));
 
+  /* ---- Chi theo từng ngày của tháng đang chọn ----
+     Trung bình chia cho số ngày ĐÃ TRÔI QUA, không chia cho cả tháng:
+     tháng đang diễn dở mà chia cho 31 thì mức trung bình bị kéo thấp giả tạo. */
+  const nDays   = daysInMonth(mk);
+  const today   = new Date();
+  const isCur   = mk === monthKey(today);
+  const todayDk = dayKey(today);
+  const elapsed = isCur ? Math.min(today.getDate(), nDays) : nDays;
+  const avgDay  = elapsed ? cur.totalExpense / elapsed : 0;
+
+  const spentDays = cur.byDay.filter(d => d.total > 0);
+  const peakDay   = spentDays.slice().sort((a, b) => b.total - a.total)[0] || null;
+  const overAvg   = avgDay > 0 ? spentDays.filter(d => d.total > avgDay).length : 0;
+
+  const dayItems = cur.byDay.map(d => ({
+    key: d.dayKey, label: String(d.day), short: String(d.day), day: d.day,
+    fullLabel: dayLabel(d.dayKey),
+    value: d.total,
+    // Ngày chưa tới khác hẳn ngày không tiêu đồng nào — cột rỗng như nhau
+    // nên phải nói rõ trong chú thích, nếu không người đọc hiểu sai.
+    extra: d.count ? `${d.count} giao dịch`
+         : (isCur && d.dayKey > todayDk ? 'chưa tới ngày này' : 'không chi tiêu'),
+  }));
+
   return `
     <section class="card">
       ${ctx.monthStepper()}
@@ -93,6 +118,27 @@ async function monthReport(ctx, mk) {
             i === 0 ? '—' : fmtShort(m.expense - series[i - 1].expense),
           ])),
       })}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2 class="card-title">Chi theo từng ngày</h2></div>
+      <p class="card-sub">${esc(monthLabel(mk, true))} · ${nDays} ngày${
+        peakDay ? ` · cao nhất: ${esc(dayLabel(peakDay.dayKey).toLowerCase())} (${esc(fmtShort(peakDay.total))})` : ''
+      }. Đường đứt nét là mức trung bình mỗi ngày${isCur ? ' tính tới hôm nay' : ''}.</p>
+      ${spentDays.length ? vizBlock({
+        chart: columnChart({
+          items: dayItems, height: 130, compact: true,
+          refLine: avgDay > 0 ? { value: avgDay, name: 'TB/ngày' } : null,
+        }),
+        table: dataTable(['Ngày', 'Chi', 'Giao dịch', 'So với TB'],
+          spentDays.map(d => [
+            dayLabel(d.dayKey), fmtVND(d.total), String(d.count),
+            avgDay > 0 ? (d.total >= avgDay ? '+' : '−') + fmtShort(Math.abs(d.total - avgDay)) : '—',
+          ])),
+      }) : '<div class="empty">Tháng này chưa có khoản chi nào</div>'}
+      ${spentDays.length ? `<p class="tiny muted" style="margin:10px 0 0;line-height:1.6">
+        Có chi tiêu ${spentDays.length}/${elapsed} ngày${isCur ? ' đã qua' : ''}${
+          overAvg ? ` · ${overAvg} ngày vượt mức trung bình` : ''}. Chạm vào cột để xem chi tiết.</p>` : ''}
     </section>
 
     ${(upMost || downMost) ? `

@@ -186,6 +186,39 @@ const SEED = `
     await shot('2-report-' + tab);
   }
 
+  // báo cáo: biểu đồ chi theo từng ngày của tháng đang chọn
+  console.log('\n── chi theo từng ngày (Báo cáo) ──');
+  const cardNgay = `[...document.querySelectorAll('#view section.card')]
+      .find(c => c.querySelector('.card-title')?.textContent.trim() === 'Chi theo từng ngày')`;
+  ok('Báo cáo có thẻ "Chi theo từng ngày"', await evalJS(`!!(${cardNgay})`));
+
+  const soCot = await evalJS(`(${cardNgay}).querySelectorAll('svg.viz .hit').length`);
+  const soNgay = await evalJS(`(() => { const [y, m] = window.__app.app.month.split('-').map(Number);
+      return new Date(y, m, 0).getDate(); })()`);
+  ok('đủ một cột cho mỗi ngày trong tháng', soCot === soNgay, `${soCot} cột / ${soNgay} ngày`);
+  ok('có đường trung bình mỗi ngày', await evalJS(`!!(${cardNgay}).querySelector('svg.viz .refline')`));
+  ok('có bảng số liệu theo ngày', await evalJS(`!!(${cardNgay}).querySelector('[data-toggle-table]')`));
+  ok('ngày chưa tới được ghi chú riêng',
+     await evalJS(`[...(${cardNgay}).querySelectorAll('svg.viz .hit')]
+        .some(h => h.dataset.extra === 'chưa tới ngày này' || h.dataset.extra === 'không chi tiêu')`));
+
+  // đổi tháng -> biểu đồ phải vẽ lại theo tháng mới
+  const thangCu = await evalJS('window.__app.app.month');
+  await evalJS(`document.querySelector('#view [data-mstep="-1"]').click()`, false);
+  await sleep(900);
+  const thangMoi = await evalJS('window.__app.app.month');
+  ok('bấm ◀ đổi sang tháng trước', thangMoi !== thangCu, `${thangCu} → ${thangMoi}`);
+  const soCot2 = await evalJS(`(${cardNgay}).querySelectorAll('svg.viz .hit').length`);
+  const soNgay2 = await evalJS(`(() => { const [y, m] = window.__app.app.month.split('-').map(Number);
+      return new Date(y, m, 0).getDate(); })()`);
+  ok('biểu đồ vẽ lại đúng số ngày của tháng mới', soCot2 === soNgay2, `${soCot2} cột / ${soNgay2} ngày`);
+  ok('tiêu đề thẻ đổi theo tháng đang chọn',
+     await evalJS(`(${cardNgay}).querySelector('.card-sub').textContent
+        .includes('Tháng ' + Number(window.__app.app.month.slice(5)))`));
+  await shot('2-report-ngay');
+  await evalJS(`document.querySelector('#view [data-mstep="1"]').click()`, false);
+  await sleep(700);
+
   // kiểm tra biểu đồ
   await evalJS(`window.__app.navigate('overview')`, false); await sleep(900);
   ok('có biểu đồ SVG', (await evalJS('document.querySelectorAll("svg.viz").length')) >= 3);

@@ -117,6 +117,8 @@ mỗi khoá là một chỉ mục riêng trong IndexedDB nên truy vấn rất n
 
 - **Giao dịch**: gom theo ngày, mỗi ngày có tổng chi và tổng thu riêng.
 - **Tổng quan**: một tháng — tổng chi, chi theo từng ngày, cơ cấu hạng mục.
+- **Báo cáo → So sánh tháng**: chi theo từng ngày của tháng đang chọn, kèm đường
+  trung bình mỗi ngày. Dùng nút ◀ ▶ trên thẻ để xem tháng khác; mặc định là tháng hiện tại.
 - **Báo cáo → Theo năm**: 12 tháng của một năm + xếp hạng hạng mục cả năm.
 
 ### ⑤ So sánh
@@ -124,7 +126,8 @@ mỗi khoá là một chỉ mục riêng trong IndexedDB nên truy vấn rất n
 Thẻ **Báo cáo** có ba phần:
 
 - **So sánh tháng** — chênh lệch với tháng trước (số tiền và %), biểu đồ 12 tháng,
-  ô “Tăng mạnh nhất / Giảm mạnh nhất”, và bảng **từng hạng mục: tháng này vs tháng trước**.
+  **chi theo từng ngày** của tháng đang chọn, ô “Tăng mạnh nhất / Giảm mạnh nhất”,
+  và bảng **từng hạng mục: tháng này vs tháng trước**.
 - **Theo hạng mục** — chọn một hạng mục, xem đường diễn biến 12 tháng, tổng, trung bình,
   tháng cao nhất, và bảng xếp hạng tháng.
 - **Theo năm** — 12 tháng trong năm, tháng chi nhiều nhất / tiết kiệm nhất,
@@ -272,12 +275,12 @@ Sửa file xong tải lại trang là thấy.
 ```powershell
 npm test             # 32 ca: đọc số tiền VN, bóc tách SMS 8 ngân hàng, đoán hạng mục
 npm run serve        # cửa sổ 1: máy chủ
-node tools/smoke.js  # cửa sổ 2: 48 ca — chạy app thật trong Chrome, chụp ảnh vào .smoke/
+node tools/smoke.js  # cửa sổ 2: 56 ca — chạy app thật trong Chrome, chụp ảnh vào .smoke/
 node tools/test-ocr.js   # OCR thật: vẽ biên lai giả → đọc → bóc tách → đoán hạng mục
 node tools/test-sync.js  # đồng bộ: phím tắt → hộp thư → sổ → Drive → xoá → khôi phục
 ```
 
-Kết quả hiện tại: `npm test` **56/56**, `smoke.js` **48/48**, `test-sync.js` **78/78**,
+Kết quả hiện tại: `npm test` **56/56**, `smoke.js` **56/56**, `test-sync.js` **78/78**,
 `test-ocr.js` **5/5** (OCR mất ~1,8 giây cho một biên lai).
 
 `test-sync.js` tự dựng máy chủ giả đúng giao thức của Apps Script rồi diễn lại trọn vòng đời:
