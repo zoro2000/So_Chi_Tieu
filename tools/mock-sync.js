@@ -6,11 +6,13 @@
    ============================================================ */
 
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 
 const PORT = Number(process.argv[2]) || 8111;
 const TOKEN = process.argv[3] || 'token-thu-nghiem-123456789';
 
 const db = { backup: null, inbox: [], mirror: [] };   // mirror = cột id của tab GiaoDich
+const bam = t => createHash('sha256').update(t).digest('base64url').slice(0, 22);
 let seq = 0;
 
 const send = (res, obj) => {
@@ -55,6 +57,13 @@ function handle(req, res, params) {
     case 'push': {
       const d = params.data;
       if (!d || d.app !== 'so-chi-tieu') return send(res, { ok: false, error: 'Dữ liệu không đúng định dạng.' });
+      const moi = (d.transactions || []).length;
+      const cu = db.backup?.transactions?.length || 0;
+      const force = params.force === true || params.force === 'true';
+      if (!force && cu >= 20 && moi < cu * 0.5) {
+        return send(res, { ok: false, code: 'SHRINK', moi, cu,
+          error: `Bản gửi lên chỉ có ${moi} giao dịch trong khi bản đang lưu có ${cu}.` });
+      }
       db.backup = d;
       db.mirror = (d.transactions || []).map(t => t.id);   // tab GiaoDich bị ghi đè toàn bộ
       return send(res, { ok: true, saved: (d.transactions || []).length });
@@ -63,9 +72,12 @@ function handle(req, res, params) {
     case 'inbox': {
       const text = String(params.text ?? '').trim();
       if (!text) return send(res, { ok: false, error: 'Không có nội dung.' });
+      const h = bam(text);
+      const trung = db.inbox.find(i => i.hash === h && Date.now() - i.at < 10 * 60 * 1000);
+      if (trung) return send(res, { ok: true, id: trung.id, trung: true });
       const id = 'in_' + (++seq);
-      db.inbox.push({ id, at: Date.now(), src: String(params.src || 'shortcut'), text, status: 'moi' });
-      return send(res, { ok: true, id });
+      db.inbox.push({ id, at: Date.now(), src: String(params.src || 'shortcut'), text, status: 'moi', hash: h });
+      return send(res, { ok: true, id, trung: false });
     }
 
     case 'ack': {

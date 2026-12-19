@@ -183,6 +183,54 @@ try {
   ok('khoản đã xoá không trở về', !restored.ten.includes('Ăn uống'), JSON.stringify(restored.ten));
   ok('hạng mục cũng về theo', restored.ten.some(x => /Điện nước/.test(x)), JSON.stringify(restored.ten));
 
+  /* ---------- chống trùng ở hộp thư ---------- */
+  console.log('\n── phím tắt bắn hai lần ──');
+  const LAP = 'ACB: TK 999 -77,000VND 19/12/2026 08:30. SD 1,000,000VND. ND CA PHE SANG';
+  const d1 = await callSync({ action: 'inbox', text: LAP, src: 'shortcut' });
+  const d2 = await callSync({ action: 'inbox', text: LAP, src: 'shortcut' });
+  ok('lần đầu được ghi nhận', d1.trung === false && !!d1.id, JSON.stringify(d1));
+  ok('lần hai bị nhận ra là trùng', d2.trung === true && d2.id === d1.id, JSON.stringify(d2));
+  ok('hộp thư chỉ có 1 mục chờ', (await callSync({ action: 'ping' })).inboxCho === 1);
+  ok('văn bản khác thì vẫn vào bình thường',
+     (await callSync({ action: 'inbox', text: LAP + ' x', src: 'shortcut' })).trung === false);
+  await B.ev('window.__app.runSync({ silent: true })');
+  await callSync({ action: '__xoaSach' });   // bỏ bản chiếu để khỏi nhiễu phần sau
+  await B.ev('window.__app.sync.push()');
+
+  /* ---------- chốt chống teo của Apps Script ---------- */
+  console.log('\n── chốt chống ghi đè khi sổ teo ──');
+  await B.ev(`(async()=>{const S=window.__app.store;
+      for (let i=0;i<25;i++) await S.addTx({amount:(i+1)*1000,direction:'out',
+        ts:Date.now()-i*3600000,content:'T'+i,categoryId:'c_food',source:'manual'});})()`);
+  await B.ev('window.__app.sync.push()');
+  const truoc = (await callSync({ action: 'ping' })).giaoDichDaLuu;
+  ok('đã sao lưu trên 20 giao dịch', truoc >= 25, String(truoc));
+
+  // xoá sạch sổ trên máy rồi thử đẩy lên -> phải bị chặn
+  await B.ev(`(async()=>{const S=window.__app.store; const all=await S.allTx();
+      for (const t of all.slice(3)) await S.deleteTx(t.id);})()`);
+  const chan = await B.ev(`window.__app.sync.push().then(()=>({chan:false}),
+      e=>({chan:true, code:e.code, moi:e.info?.moi, cu:e.info?.cu}))`);
+  ok('Google từ chối ghi đè', chan.chan === true && chan.code === 'SHRINK', JSON.stringify(chan));
+  ok('bản sao lưu chưa bị đụng tới', (await callSync({ action: 'ping' })).giaoDichDaLuu === truoc);
+  ok('báo rõ số liệu hai bên', chan.moi === 3 && chan.cu === truoc, JSON.stringify(chan));
+
+  // gửi lại kèm force -> ghi đè được, không phải sửa script bằng tay
+  await B.ev('window.__app.sync.push(true)');
+  ok('gửi lại kèm force thì ghi đè được', (await callSync({ action: 'ping' })).giaoDichDaLuu === 3);
+
+  // chạy ngầm gặp chốt này thì im lặng bỏ qua, không ném lỗi
+  await B.ev(`(async()=>{const S=window.__app.store;
+      for (let i=0;i<25;i++) await S.addTx({amount:(i+1)*1000,direction:'out',
+        ts:Date.now()-i*3600000,content:'U'+i,categoryId:'c_food',source:'manual'});})()`);
+  await B.ev('window.__app.sync.push()');
+  await B.ev(`(async()=>{const S=window.__app.store; const all=await S.allTx();
+      for (const t of all.slice(2)) await S.deleteTx(t.id);})()`);
+  const ngam = await B.ev('window.__app.sync.syncNow({ silent: true })');
+  ok('chạy ngầm không ném lỗi ra ngoài', !!ngam && ngam.pushed === false, JSON.stringify(ngam));
+  ok('app vẫn chạy bình thường sau đó',
+     (await B.ev('(async()=>(await window.__app.store.allTx()).length)()')) === 2);
+
   /* ---------- lỗi mạng không làm hỏng app ---------- */
   console.log('\n── chịu lỗi ──');
   await B.ev(`window.__app.store.savePrefs({ sync: { url: 'https://127.0.0.1:9/exec', token: 'x', auto: true } })`);

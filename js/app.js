@@ -255,6 +255,23 @@ export async function runSync({ silent = true, throttle = 0 } = {}) {
   }
 }
 
+/**
+ * Apps Script từ chối ghi đè vì bản gửi lên teo đi bất thường.
+ * Hỏi người dùng thay vì bỏ cuộc — nếu không thì sổ trên máy và bản sao lưu
+ * sẽ lệch nhau mãi mà không có cách nào gỡ từ trong app.
+ */
+async function onShrink({ moi, cu }, { silent }) {
+  if (silent) return false;
+  return confirmSheet({
+    title: 'Ghi đè bản sao lưu?',
+    message: `Sổ trên máy đang có ${moi} giao dịch, còn bản sao lưu trên Google có ${cu}. `
+           + 'Google đã tạm dừng để bạn xem lại. Nếu đúng là bạn vừa xoá bớt thì cứ ghi đè. '
+           + 'Nếu không rõ vì sao lại ít đi, hãy bấm Huỷ rồi dùng “Khôi phục từ Google” trước.',
+    confirmLabel: 'Ghi đè bằng ' + moi + ' giao dịch',
+    danger: true,
+  });
+}
+
 /* ---------------- khởi động ---------------- */
 async function boot() {
   try {
@@ -291,6 +308,7 @@ async function boot() {
   // dữ liệu đổi -> hẹn giờ đẩy lên Google (nếu đã bật đồng bộ)
   store.onChange(() => sync.schedulePush());
   sync.setDeleteHandler(onSheetDeleted);
+  sync.setShrinkHandler(onShrink);
 
   window.addEventListener('hashchange', handleHash);
 

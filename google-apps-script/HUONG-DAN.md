@@ -24,18 +24,17 @@ Vào [sheets.new](https://sheets.new), đặt tên bảng là **Sổ Chi Tiêu**
 Menu **Tiện ích mở rộng** (Extensions) → **Apps Script**.
 Xoá hết nội dung mẫu, dán toàn bộ nội dung tệp [`Code.gs`](Code.gs) vào.
 
-## Bước 3 — Đặt mã bảo vệ
+## Bước 3 — Sinh mã bảo vệ
 
-Sửa dòng gần đầu tệp:
+Bấm **Lưu** (biểu tượng đĩa mềm), rồi chọn hàm **`caiDatLanDau`** ở ô chọn hàm trên
+thanh công cụ và bấm **▶**.
 
-```js
-var TOKEN = 'doi-chuoi-nay-thanh-cua-rieng-ban-1234';
-```
+Mở **Nhật ký thực thi** (Execution log) — mã bảo vệ dài 40 ký tự hiện ở đó. **Chép lại ngay**,
+lát nữa dán vào app.
 
-Thay bằng một chuỗi **dài, ngẫu nhiên** của riêng bạn (≥ 20 ký tự, chữ lẫn số).
-Ví dụ `so-chi-tieu-7fK2mQx9Zb4Lp1Rn`. Ghi lại, lát nữa cần dán vào app.
-
-Bấm **Lưu** (biểu tượng đĩa mềm).
+Mã này nằm trong **Thuộc tính tập lệnh**, không nằm trong mã nguồn. Nên bạn có thể
+chia sẻ hay chụp ảnh tệp `Code.gs` mà không lộ gì. Muốn tự đặt mã riêng thì chạy
+`datToken('chuoi-cua-ban')` thay vì `caiDatLanDau`.
 
 ## Bước 4 — Triển khai
 
@@ -113,6 +112,23 @@ URL dài và khó đoán, mã bảo vệ do bạn đặt — nhưng đừng đă
 và đừng dùng mã ngắn. Dữ liệu nằm trong Drive của bạn, Google là nơi lưu, app không
 gửi đi đâu khác.
 
+**Phím tắt bắn hai lần cũng không sao.** Script băm nội dung biên lai; gặp đúng một
+văn bản y hệt trong vòng 10 phút thì bỏ qua, trả về đúng mã cũ. Hai giao dịch thật
+giống hệt nhau tới từng chữ trong 10 phút là chuyện gần như không xảy ra, vì biên lai
+nào cũng ghi giờ.
+
+**Không bao giờ mất biên lai chưa xử lý.** `HopThuDen` giữ tối đa 500 dòng, và khi dọn
+thì **chỉ xoá dòng đã `xong`**. Nếu bạn lâu ngày không mở app và dồn quá 500 biên lai
+chưa đọc, script để nguyên và ghi một dòng nhắc vào Nhật ký.
+
+**Google chặn ghi đè khi sổ teo bất thường.** Nếu bản app gửi lên có dưới một nửa số
+giao dịch so với bản đang lưu (và bản đang lưu có từ 20 giao dịch trở lên), script từ
+chối ghi. App sẽ **hỏi lại bạn** rồi gửi lại kèm `force` — không phải sửa script bằng tay.
+Việc xoá mà chính bạn vừa duyệt thì không bị chặn.
+
+**Hai yêu cầu cùng lúc không làm hỏng bảng.** Mọi thao tác ghi đều qua `LockService`,
+nên phím tắt bắn đúng lúc app đang đẩy dữ liệu cũng an toàn.
+
 **Đổi mã nguồn thì phải triển khai lại.** Apps Script giữ nguyên phiên bản cũ ở URL cũ.
 Sửa `Code.gs` xong: **Triển khai → Quản lý tài nguyên triển khai → ✏️ → Phiên bản: Mới → Triển khai**.
 URL không đổi.
@@ -152,8 +168,8 @@ Mọi yêu cầu đều kèm `token`.
 | Hành động | Cách gọi | Trả về |
 |---|---|---|
 | `ping` | GET `?action=ping&token=…` | tình trạng, số mục chờ |
-| `pull` | GET `?action=pull&token=…` | `{data, inbox[], deleted:{ids,mirrorRows,backupRows}}` |
-| `push` | POST `{action:'push', token, data}` | `{saved}` |
+| `pull` | POST `{action:'pull', token}` *(GET cũng còn nhận, để app bản cũ không gãy)* | `{data, inbox[], deleted:{ids,mirrorRows,backupRows}}` |
+| `push` | POST `{action:'push', token, data, force}` | `{saved}` hoặc `{ok:false, code:'SHRINK', moi, cu}` |
 | `inbox` | POST `{action:'inbox', token, text, src}` | `{id}` |
 | `ack` | POST `{action:'ack', token, ids:[…]}` | `{updated}` |
 

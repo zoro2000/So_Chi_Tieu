@@ -77,7 +77,11 @@ async function call(payload, { method = 'POST' } = {}) {
     }
     throw new Error('Google trả về dữ liệu lạ (' + res.status + '). Kiểm tra lại địa chỉ /exec.');
   }
-  if (!data.ok) throw new Error(data.error || 'Apps Script báo lỗi.');
+  if (!data.ok) {
+    const err = new Error(data.error || 'Apps Script báo lỗi.');
+    if (data.code) { err.code = data.code; err.info = data; }
+    throw err;
+  }
   return data;
 }
 
@@ -86,13 +90,15 @@ async function call(payload, { method = 'POST' } = {}) {
 /** Kiểm tra kết nối */
 export const ping = () => call({ action: 'ping' }, { method: 'GET' });
 
-/** Lấy bản sao lưu + hộp thư đến từ Google */
-export const pull = () => call({ action: 'pull' }, { method: 'GET' });
+/** Lấy bản sao lưu + hộp thư đến từ Google.
+ *  Dùng POST để mã bảo vệ không đi trong URL (nhật ký máy chủ giữ URL lại). */
+export const pull = () => call({ action: 'pull' });
 
-/** Đẩy toàn bộ sổ lên Google */
-export async function push() {
+/** Đẩy toàn bộ sổ lên Google.
+ *  @param {boolean} force bỏ qua chốt chống teo của Apps Script */
+export async function push(force = false) {
   const data = await store.exportAll();
-  const r = await call({ action: 'push', data });
+  const r = await call({ action: 'push', data, force });
   await saveCfg({ lastAt: Date.now(), lastErr: '' });
   return r;
 }
@@ -110,6 +116,27 @@ export const sendInbox = (text, src = 'app') => call({ action: 'inbox', text, sr
  */
 let deleteHandler = null;
 export function setDeleteHandler(fn) { deleteHandler = fn; }
+
+/**
+ * Người quyết định khi Apps Script từ chối ghi đè vì sổ teo đi bất thường.
+ * Trả về true nghĩa là "đúng ý tôi, cứ ghi đè".
+ * @type {null | ((info:{moi:number,cu:number}, opt:{silent:boolean}) => Promise<boolean>)}
+ */
+let shrinkHandler = null;
+export function setShrinkHandler(fn) { shrinkHandler = fn; }
+
+/** Đẩy lên, nếu bị chặn vì teo thì hỏi lại rồi đẩy tiếp */
+async function pushCoHoi(force, silent) {
+  try {
+    return await push(force);
+  } catch (err) {
+    if (err.code !== 'SHRINK') throw err;
+    if (!shrinkHandler || silent) throw err;
+    const dongY = await shrinkHandler(err.info, { silent });
+    if (!dongY) throw err;
+    return await push(true);
+  }
+}
 
 /**
  * Đồng bộ đầy đủ: kéo về → hợp nhất → xử lý hàng bị xoá ở Sheet → đẩy lên.
@@ -135,7 +162,8 @@ export async function syncNow({ silent = false } = {}) {
     // chặn lại, chờ xác nhận) -> KHÔNG đẩy lên. Đẩy lên là ghi đè tab
     // GiaoDich, tức là lặng lẽ phục hồi đúng những hàng họ vừa xoá.
     const hold = pending > 0 && removed === 0;
-    if (!hold) await push();
+    // Việc xoá mà chính người dùng vừa duyệt thì không cần chốt chống teo chặn lại nữa.
+    if (!hold) await pushCoHoi(removed > 0, silent);
 
     await saveCfg({ lastAt: Date.now(), lastErr: '' });
     return {
@@ -178,7 +206,9 @@ export function schedulePush(delay = 6000) {
         } catch { /* kéo về lỗi thì vẫn đẩy, lần sau bắt lại */ }
       }
 
-      await call({ action: 'push', data: await store.exportAll() });
+      const r = await call({ action: 'push', data: await store.exportAll(), force: false })
+        .catch(err => { if (err.code === 'SHRINK') return null; throw err; });
+      if (!r) return;        // bị chặn vì teo -> để lần đồng bộ có mặt người dùng xử lý
       lastHash = h;
       await saveCfg({ lastAt: Date.now(), lastErr: '' });
     } catch (err) {

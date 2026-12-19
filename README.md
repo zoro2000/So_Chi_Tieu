@@ -263,7 +263,7 @@ node tools/test-ocr.js   # OCR thật: vẽ biên lai giả → đọc → bóc 
 node tools/test-sync.js  # đồng bộ: phím tắt → hộp thư → sổ → Drive → xoá → khôi phục
 ```
 
-Kết quả hiện tại: `npm test` **32/32**, `smoke.js` **39/39**, `test-sync.js` **41/41**,
+Kết quả hiện tại: `npm test` **46/46**, `smoke.js` **39/39**, `test-sync.js` **52/52**,
 `test-ocr.js` **5/5** (OCR mất ~1,8 giây cho một biên lai).
 
 `test-sync.js` tự dựng máy chủ giả đúng giao thức của Apps Script rồi diễn lại trọn vòng đời:
