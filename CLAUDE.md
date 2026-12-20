@@ -28,6 +28,7 @@ npm test                 # chốt phiên bản + bộ bóc tách
 node tools/test-sync.js  # đồng bộ Google (máy chủ giả)
 node tools/test-gs.js    # Code.gs chạy trong Node
 node tools/test-update.js  # app có tự lên bản mới không
+node tools/test-lock.js    # khoá app (Face ID bằng chip ảo của Chrome)
 npm run serve            # cửa sổ khác
 node tools/smoke.js      # app thật trong Chrome + ảnh chụp vào .smoke/
 ```

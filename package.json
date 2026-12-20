@@ -1,6 +1,6 @@
 {
   "name": "so-chi-tieu",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "private": true,
   "type": "module",
   "description": "Ứng dụng quản lý chi tiêu cá nhân (PWA, chạy offline trên iPhone)",
@@ -10,6 +10,7 @@
     "test:sync": "node tools/test-sync.js",
     "test:version": "node tools/test-version.js",
     "test:update": "node tools/test-update.js",
+    "test:lock": "node tools/test-lock.js",
     "mock-sync": "node tools/mock-sync.js",
     "icons": "node tools/make-icons.js"
   }

@@ -9,6 +9,7 @@ import { txSheet, toast, toastAction, confirmSheet } from './ui.js';
 import { parseDeepLink } from './parser.js';
 import { initPull } from './pull.js';
 import * as swipe from './swipe.js';
+import * as lock from './lock.js';
 
 import * as Overview from './views/overview.js';
 import * as Transactions from './views/transactions.js';
@@ -396,6 +397,10 @@ async function onShrink({ moi, cu }, { silent }) {
 
 /* ---------------- khởi động ---------------- */
 async function boot() {
+  /* Vẽ màn hình khoá TRƯỚC MỌI THỨ KHÁC, ngay trong nhịp này.
+     Chờ store.init() rồi mới khoá là đã kịp loé nội dung sổ ra màn hình. */
+  if (lock.daBat()) lock.veNgay();
+
   try {
     await store.init();
   } catch (err) {
@@ -438,6 +443,11 @@ async function boot() {
 
   window.addEventListener('hashchange', handleHash);
 
+  /* Chưa mở khoá thì không làm gì hết: không vẽ, không chạy deep link,
+     không đồng bộ. Màn hình khoá đã nằm sẵn trên cùng từ đầu hàm. */
+  await lock.doi();
+  theoDoiKhoa();
+
   const handled = await handleHash();
   if (!handled) await paint();
   else await paint();
@@ -448,7 +458,9 @@ async function boot() {
   // Hộp thư từ Phím tắt + sao lưu đám mây
   runSync({ silent: true });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') runSync({ silent: true, throttle: 45000 });
+    if (document.visibilityState === 'visible' && !lock.dangKhoa()) {
+      runSync({ silent: true, throttle: 45000 });
+    }
   });
 
   // xin quyền lưu lâu dài (chống Safari dọn dẹp dữ liệu)
@@ -468,6 +480,26 @@ async function boot() {
       await navigator.serviceWorker.register('sw.js', { scope: './', updateViaCache: 'none' });
     } catch (e) { console.warn('SW:', e.message); }
   }
+}
+
+/* ---------------- khoá app ----------------
+   Hai việc khác nhau, đừng lẫn:
+     · CHE màn hình — làm ngay khi app lui xuống nền, kể cả vừa mở khoá
+       xong một giây trước. Ảnh app trong bộ chuyển đổi ứng dụng của iOS
+       là thứ người mượn máy nhìn thấy đầu tiên, phải là ổ khoá.
+     · ĐÒI xác thực  — chỉ khi đã rời đi quá thời gian cho phép. Nếu không,
+       mỗi lần liếc sang Tin nhắn rồi quay lại đều phải quét mặt. */
+let lucRa = 0;
+
+function theoDoiKhoa() {
+  document.addEventListener('visibilitychange', () => {
+    if (!lock.daBat()) return;
+    if (document.visibilityState === 'hidden') { lucRa = Date.now(); lock.cheMan(); return; }
+    if (!lock.dangKhoa()) return;
+    const lau = Date.now() - lucRa > lock.treHan();
+    if (lau) { lock.veNgay(); lock.doi().then(() => paint({ keepScroll: true })); }
+    else lock.doi();          // chưa quá hạn -> gỡ tấm che, không hỏi gì
+  });
 }
 
 /* ---------------- tự lên bản mới ----------------
@@ -512,4 +544,4 @@ function taiLaiKhiRanh(lan = 0) {
 boot();
 
 // tiện cho việc gỡ lỗi trong Safari Web Inspector
-window.__app = { app, store, ctx, navigate, sync, runSync, lamMoi, dangBan, taiLaiKhiRanh, xoaCoHoanTac, swipe };
+window.__app = { app, store, ctx, navigate, sync, runSync, lamMoi, dangBan, taiLaiKhiRanh, xoaCoHoanTac, swipe, lock };

@@ -442,6 +442,55 @@ export function txSheet(existing = null) {
   });
 }
 
+/* ---------------- đặt mã PIN ---------------- */
+/**
+ * Hỏi mã PIN 6 số, nhập hai lần cho chắc.
+ * @returns {Promise<string|null>} mã PIN, hoặc null nếu người dùng huỷ
+ */
+export function datPinSheet({ title = 'Đặt mã PIN' } = {}) {
+  return new Promise(resolve => {
+    let xong = false;
+    const api = openSheet({
+      title,
+      leftLabel: 'Huỷ',
+      bodyHTML: `
+        <p class="muted" style="margin:2px 0 16px;font-size:14px;line-height:1.55">
+          Sáu chữ số. Quên mã này thì không có đường tắt nào lấy lại —
+          bạn sẽ phải xoá dữ liệu trang web rồi khôi phục từ Google.</p>
+        <div class="field">
+          <label for="pin-1">Mã PIN</label>
+          <input id="pin-1" class="input big" inputmode="numeric" autocomplete="off"
+                 maxlength="6" placeholder="••••••">
+        </div>
+        <div class="field">
+          <label for="pin-2">Nhập lại</label>
+          <input id="pin-2" class="input big" inputmode="numeric" autocomplete="off"
+                 maxlength="6" placeholder="••••••">
+        </div>
+        <p data-pin-msg class="tiny" style="margin:0 0 14px;min-height:18px;color:var(--bad)"></p>
+        <button type="button" class="btn" data-pin-ok disabled style="opacity:.45">Đặt mã PIN</button>`,
+      onClose: () => { if (!xong) resolve(null); },
+    });
+    const B = api.body;
+    const a1 = $('#pin-1', B), a2 = $('#pin-2', B);
+    const nut = B.querySelector('[data-pin-ok]');
+    const msg = B.querySelector('[data-pin-msg]');
+
+    const chiSo = (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); kiem(); };
+    const kiem = () => {
+      const du = /^\d{6}$/.test(a1.value) && /^\d{6}$/.test(a2.value);
+      const khop = a1.value === a2.value;
+      msg.textContent = du && !khop ? 'Hai lần nhập chưa giống nhau' : '';
+      nut.disabled = !(du && khop);
+      nut.style.opacity = nut.disabled ? '.45' : '1';
+    };
+    a1.addEventListener('input', chiSo);
+    a2.addEventListener('input', chiSo);
+    nut.onclick = () => { xong = true; const v = a1.value; api.close(); resolve(v); };
+    setTimeout(() => a1.focus(), 350);
+  });
+}
+
 /* ---------------- hàng chờ phân loại ---------------- */
 /**
  * Lần lượt hỏi người dùng cho từng giao dịch vừa quét.

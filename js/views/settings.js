@@ -5,7 +5,8 @@
 import * as store from '../store.js';
 import * as sync from '../sync.js';
 import { makeCategory } from '../categories.js';
-import { openSheet, confirmSheet, toast } from '../ui.js';
+import { openSheet, confirmSheet, datPinSheet, toast } from '../ui.js';
+import * as lock from '../lock.js';
 import { esc, fmtVND, fmtNum, fmtDateTime, parseAmount, download, $, $$ } from '../util.js';
 import { APP_VERSION, APP_RELEASED, APP_NOTE } from '../version.js';
 
@@ -167,6 +168,32 @@ export async function render(ctx) {
     </section>
 
     <section class="card">
+      <div class="card-head"><h2 class="card-title">Bảo mật</h2></div>
+      <p class="card-sub">Khoá app lại, ai mượn máy cũng không xem được sổ.</p>
+      <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px">
+        <input type="checkbox" data-lock ${lock.daBat() ? 'checked' : ''} style="margin-top:3px;width:20px;height:20px">
+        <span>Yêu cầu mở khoá khi mở app</span>
+      </label>
+      ${lock.daBat() ? `
+        <hr style="border:0;border-top:1px solid var(--divider);margin:14px 0">
+        ${lock.coHoTro() ? `
+        <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;margin-bottom:14px">
+          <input type="checkbox" data-lock-faceid ${lock.coFaceId() ? 'checked' : ''} style="margin-top:3px;width:20px;height:20px">
+          <span>Mở bằng Face ID / Touch ID<br>
+            <span class="tiny muted">Vẫn luôn dùng được mã PIN, phòng khi Face ID không nhận.</span></span>
+        </label>` : `<p class="tiny muted" style="margin:0 0 14px">Máy này không hỗ trợ Face ID cho web — dùng mã PIN.</p>`}
+        <div class="field">
+          <label for="lock-tre">Khoá lại sau khi rời app</label>
+          <select id="lock-tre" class="input" data-lock-tre>
+            ${[[0, 'Ngay lập tức'], [60000, '1 phút'], [300000, '5 phút'], [900000, '15 phút']]
+              .map(([v, t]) => `<option value="${v}"${lock.treHan() === v ? ' selected' : ''}>${t}</option>`).join('')}
+          </select>
+        </div>
+        <button type="button" class="btn ghost" data-lock-pin>Đổi mã PIN</button>
+      ` : ''}
+    </section>
+
+    <section class="card">
       <div class="card-head"><h2 class="card-title">Về ứng dụng</h2></div>
       <details class="faq">
         <summary>Dữ liệu của tôi nằm ở đâu?</summary>
@@ -215,6 +242,52 @@ export async function render(ctx) {
   });
 
   $('[data-learn]', R).onchange = e => store.savePrefs({ learnRules: e.target.checked });
+
+  /* ---------------- khoá app ---------------- */
+  $('[data-lock]', R).onchange = async (e) => {
+    if (!e.target.checked) {
+      e.target.checked = true;                       // chưa tắt vội, hỏi đã
+      const ok = await confirmSheet({
+        title: 'Tắt khoá app?',
+        message: 'Từ sau mở app là vào thẳng, không hỏi gì. Ai cầm máy bạn cũng xem được sổ.',
+        confirmLabel: 'Tắt khoá', danger: true,
+      });
+      if (ok) { lock.tatKhoa(); toast('Đã tắt khoá app'); }
+      return ctx.refresh({ keepScroll: true });
+    }
+    e.target.checked = false;                        // chỉ bật khi đặt xong mã PIN
+    const pin = await datPinSheet();
+    if (!pin) return ctx.refresh({ keepScroll: true });
+    await lock.batKhoa(pin);
+    toast('Đã bật khoá app');
+    ctx.refresh({ keepScroll: true });
+  };
+
+  $('[data-lock-faceid]', R)?.addEventListener('change', async (e) => {
+    if (!e.target.checked) { lock.boFaceId(); toast('Đã tắt Face ID'); return ctx.refresh({ keepScroll: true }); }
+    e.target.checked = false;
+    try {
+      await lock.dangKyFaceId();
+      toast('Đã bật Face ID');
+    } catch (err) {
+      /* Người dùng bấm Huỷ, hoặc máy không cho. Không phải lỗi của app,
+         và mã PIN vẫn mở được — nên chỉ nói một câu rồi thôi. */
+      toast('Chưa bật được Face ID: ' + (err?.message || 'máy từ chối'));
+    }
+    ctx.refresh({ keepScroll: true });
+  });
+
+  $('[data-lock-tre]', R)?.addEventListener('change', e => {
+    lock.datTreHan(e.target.value);
+    toast('Đã lưu');
+  });
+
+  $('[data-lock-pin]', R)?.addEventListener('click', async () => {
+    const pin = await datPinSheet({ title: 'Đổi mã PIN' });
+    if (!pin) return;
+    await lock.batKhoa(pin);
+    toast('Đã đổi mã PIN');
+  });
 
   $$('[data-delrule]', R).forEach(b => b.onclick = async (e) => {
     e.stopPropagation();

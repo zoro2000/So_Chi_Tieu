@@ -425,6 +425,44 @@ textarea.input { min-height: 80px; resize: vertical; line-height: 1.45; }
 .toast-btn:active { background: rgba(255,255,255,.12); }
 @keyframes toastIn { from { transform: translateY(10px); opacity: 0 } }
 
+/* ---------------- màn hình khoá ---------------- */
+.lock {
+  position: fixed; inset: 0; z-index: 200;
+  /* --plane, KHÔNG phải --bg: biến đó không tồn tại, và CSS gặp biến lạ
+     thì bỏ qua cả dòng — nền hoá trong suốt, nhìn xuyên thấy cả sổ. */
+  background: var(--plane); display: grid; place-items: center;
+  padding: calc(var(--safe-t) + 24px) 20px calc(var(--safe-b) + 24px);
+}
+.lock-box { width: 100%; max-width: 330px; text-align: center; }
+.lock-ic { font-size: 34px; line-height: 1; margin-bottom: 10px; }
+.lock-title { font-size: 20px; font-weight: 700; }
+.lock-sub { color: var(--text-2); font-size: 13.5px; margin-top: 6px; min-height: 20px; }
+.lock-sub.loi { color: var(--bad); }
+.lock-dots { display: flex; justify-content: center; gap: 15px; margin: 22px 0 26px; }
+.lock-dots i {
+  width: 13px; height: 13px; border-radius: 50%;
+  border: 1.5px solid var(--text-3); transition: background .12s, border-color .12s;
+}
+.lock-dots i.day { background: var(--text-1); border-color: var(--text-1); }
+/* max-width + aspect-ratio: nếu không, cột rộng 100px mà cao 68px thì
+   border-radius:50% cho ra hình bầu dục chứ không phải hình tròn. */
+.lock-pad {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px;
+  max-width: 272px; margin: 0 auto;
+}
+.lock-key {
+  aspect-ratio: 1; border-radius: 50%; font-size: 27px; font-weight: 400;
+  /* surface-1 + viền: surface-2 (#f7f7fa) nằm trên nền sáng (#f2f2f7)
+     gần như tàng hình, phím bấm mà không thấy đâu thì còn gì để bấm. */
+  background: var(--surface-1); color: var(--text-1);
+  border: 1px solid var(--divider);
+}
+.lock-key:active { background: var(--surface-sunk); }
+.lock-key.xoa { background: transparent; font-size: 22px; }
+.lock-foot { margin-top: 24px; display: grid; gap: 10px; justify-items: center; }
+.lock-link { color: var(--accent); font-size: 14.5px; font-weight: 550; padding: 6px 10px; }
+.lock-link.mo { color: var(--text-3); font-size: 13px; font-weight: 450; }
+
 /* ---------------- charts ---------------- */
 .viz { width: 100%; display: block; overflow: visible; }
 .viz text { font: 500 11px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--text-2); }

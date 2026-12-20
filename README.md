@@ -260,6 +260,7 @@ Manage_money/
 │   ├── util.js                tiền tệ VN, ngày tháng, bỏ dấu tiếng Việt
 │   ├── version.js             ★ số phiên bản — NGUỒN DUY NHẤT, hiện ở Cài đặt
 │   ├── swipe.js               vuốt trái một dòng để lộ nút Sửa / Xoá
+│   ├── lock.js                ★ khoá app bằng Face ID (WebAuthn) / mã PIN
 │   ├── db.js                  lớp bọc IndexedDB
 │   ├── store.js               trạng thái + mọi phép thống kê
 │   ├── parser.js              ★ bóc tách giao dịch từ text
@@ -284,6 +285,7 @@ Manage_money/
     ├── test-gs.js             chạy thẳng Code.gs trong Node với API Google giả lập
     ├── test-version.js        chốt: số phiên bản phải khớp ở mọi tệp
     ├── test-update.js         app có tự lên bản mới không (dựng lại cache của iPhone)
+    ├── test-lock.js           khoá app: mã PIN, phạt nhập sai, Face ID (chip ảo)
     └── smoke.js               chạy app trong Chrome, chụp ảnh, bắt lỗi
 ```
 
@@ -303,6 +305,7 @@ node tools/test-sync.js  # đồng bộ: phím tắt → hộp thư → sổ →
 node tools/test-gs.js    # Apps Script: cửa sổ bảng chiếu, phát hiện xoá hàng (không cần mạng)
 node tools/test-version.js  # số phiên bản khớp giữa version.js, sw.js, package.json, Cài đặt
 node tools/test-update.js   # phát hành bản mới -> app có tự tải lại và chạy mã mới không
+node tools/test-lock.js     # khoá app: mã PIN, chống dò, Face ID bằng bộ xác thực ảo
 ```
 
 Kết quả hiện tại: `npm test` **56/56**, `smoke.js` **67/67**, `test-sync.js` **115/115**,
