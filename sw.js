@@ -2,7 +2,7 @@
    sw.js — service worker: cho phép mở app khi không có mạng
    ============================================================ */
 
-const VERSION = 'v1.11.0';
+const VERSION = 'v1.12.0';
 const CACHE = 'so-chi-tieu-' + VERSION;
 
 const SHELL = [
@@ -36,8 +36,18 @@ const SHELL = [
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);
-    // addAll thất bại nếu thiếu 1 tệp -> thêm từng tệp cho chắc
-    await Promise.all(SHELL.map(u => c.add(u).catch(() => {})));
+    /* cache:'reload' là BẮT BUỘC, không phải cho chắc.
+       GitHub Pages trả về Cache-Control: max-age=600, nghĩa là Safari giữ mỗi
+       tệp trong bộ đệm HTTP của nó 10 phút. Nếu cài bản mới mà không nói rõ
+       "lấy từ mạng", chính lúc cài lại nhặt phải tệp cũ còn trong bộ đệm đó —
+       service worker lên phiên bản mới nhưng bên trong vẫn là mã cũ.
+       Lấy từng tệp thay vì addAll: thiếu một tệp thì vẫn cài được. */
+    await Promise.all(SHELL.map(async (u) => {
+      try {
+        const res = await fetch(u, { cache: 'reload' });
+        if (res && res.ok) await c.put(u, res);
+      } catch { /* mất mạng giữa chừng: tệp này để lần sau */ }
+    }));
     self.skipWaiting();
   })());
 });
@@ -59,7 +69,11 @@ self.addEventListener('fetch', (e) => {
   const isOcrAsset = /tesseract|traineddata|tesseract\.js|unpkg|jsdelivr/i.test(url.href);
 
   if (url.origin === location.origin) {
-    // tài nguyên của app: ưu tiên mạng, hỏng thì lấy bản lưu (stale-while-revalidate)
+    /* Tài nguyên của app: trả bản đã lưu NGAY (mở app không cần chờ mạng),
+       đồng thời lấy bản mới về để dành cho lần sau — stale-while-revalidate.
+       Hệ quả phải biết: lần mở này luôn là mã của lần trước. Bản mới chỉ thực
+       sự chạy sau khi service worker mới cài xong và trang được tải lại; việc
+       tải lại đó do theoDoiBanMoi() trong app.js lo, tự động. */
     e.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const cached = await cache.match(req, { ignoreSearch: url.pathname.endsWith('/') });

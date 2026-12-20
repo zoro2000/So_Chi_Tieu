@@ -430,11 +430,56 @@ async function boot() {
 
   // service worker (chạy offline)
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    try { await navigator.serviceWorker.register('sw.js', { scope: './' }); } catch (e) { console.warn('SW:', e.message); }
+    theoDoiBanMoi();          // phải đọc controller TRƯỚC khi đăng ký
+    try {
+      /* updateViaCache:'none' — đừng bao giờ lấy chính tệp sw.js từ bộ đệm
+         HTTP. GitHub Pages gắn max-age=600 cho mọi tệp, mà sw.js là thứ duy
+         nhất quyết định app có biết mình cũ hay không. */
+      await navigator.serviceWorker.register('sw.js', { scope: './', updateViaCache: 'none' });
+    } catch (e) { console.warn('SW:', e.message); }
   }
+}
+
+/* ---------------- tự lên bản mới ----------------
+   Trên iPhone, app "Thêm vào Màn hình chính" không có thanh địa chỉ, và cử
+   chỉ vuốt xuống đã bị app dùng để làm mới dữ liệu — nên người dùng KHÔNG
+   có cách nào tải lại trang. Thêm vào đó, service worker luôn trả bản đã
+   lưu trước, nên mở app lên là chạy mã của lần trước.
+   Kết quả: cài bản mới xong vẫn thấy số phiên bản cũ, phải thoát hẳn app
+   rồi mở lại mới đổi. Đoạn dưới xoá bỏ bước thủ công đó. */
+let daCoChu = false;     // trang này đã do một service worker điều khiển từ đầu?
+let dangChoTaiLai = false;
+
+function theoDoiBanMoi() {
+  daCoChu = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // Lần đầu cài service worker cũng bắn sự kiện này, nhưng lúc đó mã đang
+    // chạy đã là mã mới nhất rồi — tải lại chỉ tổ nháy màn hình vô cớ.
+    if (!daCoChu || dangChoTaiLai) return;
+    dangChoTaiLai = true;
+    taiLaiKhiRanh();
+  });
+}
+
+/** Trang này có đang bận việc của người dùng không? */
+function dangBan() {
+  return (document.getElementById('sheet-root')?.children.length || 0) > 0
+      || syncing || refreshing;
+}
+
+/**
+ * Tải lại để dùng bản mới — nhưng tuyệt đối không cướp mất việc đang làm.
+ * Đang mở popup chọn hạng mục hay đang đẩy dữ liệu lên Google mà tải lại
+ * thì người dùng mất công gõ, hoặc lần đẩy đó đứt giữa chừng.
+ */
+function taiLaiKhiRanh(lan = 0) {
+  if (!dangBan()) { location.reload(); return; }
+  if (lan === 0) toast('Đã có bản mới — sẽ cập nhật ngay khi bạn xong việc này.');
+  if (lan > 150) { dangChoTaiLai = false; return; }   // quá 5 phút thì để lần mở sau
+  setTimeout(() => taiLaiKhiRanh(lan + 1), 2000);
 }
 
 boot();
 
 // tiện cho việc gỡ lỗi trong Safari Web Inspector
-window.__app = { app, store, ctx, navigate, sync, runSync, lamMoi };
+window.__app = { app, store, ctx, navigate, sync, runSync, lamMoi, dangBan, taiLaiKhiRanh };

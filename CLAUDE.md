@@ -27,6 +27,7 @@ không thì mở app lúc mất mạng sẽ trắng màn hình.
 npm test                 # chốt phiên bản + bộ bóc tách
 node tools/test-sync.js  # đồng bộ Google (máy chủ giả)
 node tools/test-gs.js    # Code.gs chạy trong Node
+node tools/test-update.js  # app có tự lên bản mới không
 npm run serve            # cửa sổ khác
 node tools/smoke.js      # app thật trong Chrome + ảnh chụp vào .smoke/
 ```

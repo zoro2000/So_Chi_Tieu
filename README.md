@@ -282,6 +282,7 @@ Manage_money/
     ├── test-sync.js           kiểm thử vòng đời: phím tắt → sổ → sao lưu → khôi phục
     ├── test-gs.js             chạy thẳng Code.gs trong Node với API Google giả lập
     ├── test-version.js        chốt: số phiên bản phải khớp ở mọi tệp
+    ├── test-update.js         app có tự lên bản mới không (dựng lại cache của iPhone)
     └── smoke.js               chạy app trong Chrome, chụp ảnh, bắt lỗi
 ```
 
@@ -300,10 +301,11 @@ node tools/test-ocr.js   # OCR thật: vẽ biên lai giả → đọc → bóc 
 node tools/test-sync.js  # đồng bộ: phím tắt → hộp thư → sổ → Drive → xoá → khôi phục
 node tools/test-gs.js    # Apps Script: cửa sổ bảng chiếu, phát hiện xoá hàng (không cần mạng)
 node tools/test-version.js  # số phiên bản khớp giữa version.js, sw.js, package.json, Cài đặt
+node tools/test-update.js   # phát hành bản mới -> app có tự tải lại và chạy mã mới không
 ```
 
 Kết quả hiện tại: `npm test` **56/56**, `smoke.js` **59/59**, `test-sync.js` **107/107**,
-`test-gs.js` **9/9**, `test-version.js` **8/8**,
+`test-gs.js` **9/9**, `test-version.js` **8/8**, `test-update.js` **9/9**,
 `test-ocr.js` **5/5** (OCR mất ~1,8 giây cho một biên lai).
 
 `test-sync.js` tự dựng máy chủ giả đúng giao thức của Apps Script rồi diễn lại trọn vòng đời:
