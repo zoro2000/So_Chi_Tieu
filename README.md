@@ -299,7 +299,7 @@ node tools/test-sync.js  # đồng bộ: phím tắt → hộp thư → sổ →
 node tools/test-gs.js    # Apps Script: cửa sổ bảng chiếu, phát hiện xoá hàng (không cần mạng)
 ```
 
-Kết quả hiện tại: `npm test` **56/56**, `smoke.js` **56/56**, `test-sync.js` **94/94**,
+Kết quả hiện tại: `npm test` **56/56**, `smoke.js` **56/56**, `test-sync.js` **98/98**,
 `test-gs.js` **9/9**,
 `test-ocr.js` **5/5** (OCR mất ~1,8 giây cho một biên lai).
 

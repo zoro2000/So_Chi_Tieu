@@ -81,6 +81,8 @@ function handle(req, res, params) {
 
     // Làm mới nhẹ: chỉ hộp thư + hai con số O(1) để app biết có cần đối chiếu đầy đủ.
     case 'pullInbox':
+      // giả lập bản Apps Script cũ chưa biết hành động này
+      if (db.scriptCu) return send(res, { ok: false, error: 'Hành động không hợp lệ: pullInbox' });
       return send(res, {
         ok: true,
         inbox: pending().map(({ id, at, src, text }) => ({ id, at, src, text })),
@@ -141,6 +143,11 @@ function handle(req, res, params) {
       if (params.reset) for (const k of Object.keys(dem)) delete dem[k];
       return send(res, { ok: true, dem: ban });
     }
+
+    // chỉ dùng cho kiểm thử: giả lập bản Apps Script cũ / mới
+    case '__scriptCu':
+      db.scriptCu = params.on === true || params.on === 'true';
+      return send(res, { ok: true, scriptCu: !!db.scriptCu });
 
     // chỉ dùng cho kiểm thử: giả lập một máy khác vừa ghi đè bản sao lưu
     case '__doiBackup':

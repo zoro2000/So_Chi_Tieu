@@ -117,8 +117,26 @@ async function ghiMoc({ backupAt, mirrorRows, full = false } = {}) {
  *   · tệp sao lưu đổi giờ    -> máy khác vừa ghi
  *   · tab GiaoDich lệch dòng -> ai đó vừa xoá hàng trong bảng tính
  */
+let scriptCu = false;   // bản Apps Script đang triển khai chưa biết 'pullInbox'
+
+/** Apps Script bản cũ chưa có hành động nhẹ -> nói cho người dùng biết, một lần. */
+export const dungScriptCu = () => scriptCu;
+
 export async function pullInbox() {
-  const r = await call({ action: 'pullInbox' });
+  if (scriptCu) return { inbox: [], mirrorRows: -1, canFull: true, vi: 'scriptCu' };
+
+  let r;
+  try {
+    r = await call({ action: 'pullInbox' });
+  } catch (err) {
+    /* Người dùng có thể cập nhật app trước, triển khai lại script sau — hoặc
+       quên hẳn bước triển khai. Bản script cũ trả về "Hành động không hợp lệ".
+       Đừng để nút ↻ hỏng vì chuyện đó: lùi về đường đồng bộ đầy đủ như cũ. */
+    if (!/không hợp lệ/i.test(err.message || '')) throw err;
+    scriptCu = true;
+    return { inbox: [], mirrorRows: -1, canFull: true, vi: 'scriptCu' };
+  }
+
   const c = cfg();
   const doiBackup = Number(r.backupAt || 0) !== Number(c.backupAt || 0);
   const doiMirror = Number(r.mirrorRows) >= 0 && c.mirrorRows != null

@@ -322,7 +322,9 @@ export async function lamMoi() {
       return 'xong';
     }
 
-    if (!nhe.inbox.length) {
+    if (nhe.vi === 'scriptCu') {
+      toast('Apps Script đang chạy bản cũ — triển khai lại để làm mới nhanh hơn.');
+    } else if (!nhe.inbox.length) {
       toast(nhe.vi === 'sheet' ? 'Google Sheet có thay đổi, đang đối chiếu…'
                                : 'Đang đối chiếu với bản sao lưu…');
     }

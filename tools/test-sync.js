@@ -382,6 +382,27 @@ try {
   const dem4 = await demCall(true);
   ok('máy khác ghi bản sao lưu thì cũng đối chiếu đầy đủ', (dem4.pull || 0) >= 1, JSON.stringify(dem4));
 
+  /* ---------- app mới + script cũ: không được hỏng ---------- */
+  console.log('\n── app mới gặp Apps Script bản cũ ──');
+  await B.ev('location.reload()'); await sleep(2500);
+  await B.ev(`new Promise(r => { const t = setInterval(() => {
+      if (window.__app?.store?.state?.ready) { clearInterval(t); r(1); } }, 100); })`);
+  await callSync({ action: '__scriptCu', on: true });
+  await callSync({ action: 'inbox', text: 'VCB: SD TK 0071 -31,000VND luc 19-12-2026 09:00. ND GUI XE CU', src: 'shortcut' });
+  const lmCu = await B.ev('window.__app.lamMoi()');
+  ok('nút ↻ vẫn chạy với script bản cũ', lmCu === 'xong', String(lmCu));
+  ok('vẫn lấy được biên lai mới qua đường cũ',
+     await B.ev(`(async()=>(await window.__app.store.allTx()).some(t=>t.amount===31000))()`));
+  ok('app ghi nhận là đang dùng script cũ', (await B.ev('window.__app.sync.dungScriptCu()')) === true);
+  await callSync({ action: '__scriptCu', on: false });
+  await B.ev('location.reload()'); await sleep(2500);
+  await B.ev(`new Promise(r => { const t = setInterval(() => {
+      if (window.__app?.store?.state?.ready) { clearInterval(t); r(1); } }, 100); })`);
+  await demCall(true);
+  await B.ev('window.__app.lamMoi()');
+  const demLai = await demCall(true);
+  ok('triển khai lại script thì tự dùng lại đường nhẹ', (demLai.pullInbox || 0) >= 1, JSON.stringify(demLai));
+
   /* ---------- ② tab GiaoDich chỉ chiếu 12 tháng gần nhất ---------- */
   console.log('\n── cửa sổ 12 tháng của tab GiaoDich ──');
   const cu = await B.ev(`(async()=>{const S=window.__app.store;
