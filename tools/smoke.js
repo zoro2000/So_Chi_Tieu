@@ -219,6 +219,24 @@ const SEED = `
   await evalJS(`document.querySelector('#view [data-mstep="1"]').click()`, false);
   await sleep(700);
 
+  /* ── số phiên bản ở Cài đặt ──
+     test-version.js đã so các tệp với nhau, nhưng chỉ chạy thật trong trình
+     duyệt mới biết con số có đến được mắt người dùng hay không. */
+  console.log('\n── phiên bản ở Cài đặt ──');
+  await evalJS(`window.__app.navigate('settings')`, false); await sleep(900);
+  const mucVer = `[...document.querySelectorAll('#view details.faq')]
+      .find(d => d.querySelector('summary')?.textContent.includes('Phiên bản'))`;
+  ok('Cài đặt có mục "Phiên bản & giấy phép"', await evalJS(`!!(${mucVer})`));
+  await evalJS(`(${mucVer}).open = true`, false); await sleep(300);
+  const chuVer = await evalJS(`(${mucVer}).querySelector('[data-appver]')?.textContent || ''`);
+  const verThat = await evalJS(`(async () => (await import('./js/version.js')).APP_VERSION)()`);
+  ok('hiện đúng số phiên bản đang chạy', chuVer.includes('v' + verThat),
+     `thấy "${chuVer.replace(/\s+/g, ' ').trim()}" · version.js = ${verThat}`);
+  ok('không còn số phiên bản cứng cũ',
+     !(await evalJS(`/Sổ Chi Tiêu 1\\.0\\b/.test(document.getElementById('view').textContent)`)));
+  await evalJS(`(${mucVer}).scrollIntoView({ block: 'center' })`, false); await sleep(400);
+  await shot('3-phien-ban');
+
   // kiểm tra biểu đồ
   await evalJS(`window.__app.navigate('overview')`, false); await sleep(900);
   ok('có biểu đồ SVG', (await evalJS('document.querySelectorAll("svg.viz").length')) >= 3);

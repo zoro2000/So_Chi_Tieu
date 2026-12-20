@@ -7,6 +7,7 @@ import * as sync from '../sync.js';
 import { makeCategory } from '../categories.js';
 import { openSheet, confirmSheet, toast } from '../ui.js';
 import { esc, fmtVND, fmtNum, fmtDateTime, parseAmount, download, $, $$ } from '../util.js';
+import { APP_VERSION, APP_RELEASED, APP_NOTE } from '../version.js';
 
 const EMOJIS = ['🍜','🛒','⛽','🏠','💡','📱','🛍️','🏥','📚','🎬','✈️','🏋️','❤️','🎁','🛡️','💳','📈','🧾','🐶','🤝','💰','🎉','🏦','↩️','💵','☕','🚕','👕','💊','🎧','🧸','🔖'];
 
@@ -26,6 +27,18 @@ export async function render(ctx) {
     if (est?.usage != null) storageInfo = `${(est.usage / 1048576).toFixed(1)} MB đã dùng`;
   } catch {}
   const persisted = await navigator.storage?.persisted?.().catch(() => false);
+
+  /* Bản đang nằm trong bộ nhớ đệm của service worker. Nó cho biết iPhone đã
+     nuốt bản mới chưa — tên kho là 'so-chi-tieu-v1.9.1', xem sw.js.
+     caches.keys() trả về theo thứ tự tạo nên cái cuối cùng là mới nhất;
+     KHÔNG sắp xếp chuỗi, vì 'v1.10.0' đứng trước 'v1.9.0' theo bảng chữ cái. */
+  let banDaCai = '';
+  try {
+    const kho = (await caches.keys()).filter(k => k.startsWith('so-chi-tieu-v')).pop();
+    if (kho) banDaCai = kho.slice('so-chi-tieu-'.length);
+  } catch {}
+  const lechBan = banDaCai && banDaCai !== 'v' + APP_VERSION;
+  const ngayPH  = APP_RELEASED.split('-').reverse().join('/');
 
   ctx.setHTML(`
     <section class="card">
@@ -171,9 +184,17 @@ export async function render(ctx) {
       </details>
       <details class="faq">
         <summary>Phiên bản &amp; giấy phép</summary>
-        <div class="body">Sổ Chi Tiêu 1.0 — mã nguồn của riêng bạn, chạy offline.
-        Thư viện duy nhất dùng tới là Tesseract.js (giấy phép Apache-2.0, miễn phí) và chỉ dùng khi bạn quét ảnh.
-        Không có phí, không quảng cáo, không mua trong ứng dụng.</div>
+        <div class="body">
+          <dl class="kv" data-appver>
+            <dt>Phiên bản</dt><dd><b>v${esc(APP_VERSION)}</b></dd>
+            <dt>Phát hành</dt><dd>${esc(ngayPH)}</dd>
+            ${lechBan ? `<dt>Đã tải về máy</dt><dd style="color:var(--accent)">${esc(banDaCai)} — kéo xuống để làm mới</dd>` : ''}
+          </dl>
+          <p style="margin:10px 0 0">${esc(APP_NOTE)}</p>
+          <p style="margin:10px 0 0">Sổ Chi Tiêu — mã nguồn của riêng bạn, chạy offline.
+          Thư viện duy nhất dùng tới là Tesseract.js (giấy phép Apache-2.0, miễn phí) và chỉ dùng khi bạn quét ảnh.
+          Không có phí, không quảng cáo, không mua trong ứng dụng.</p>
+        </div>
       </details>
     </section>
 
