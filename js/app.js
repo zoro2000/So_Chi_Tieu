@@ -243,7 +243,7 @@ export async function runSync({ silent = true, throttle = 0 } = {}) {
         source: 'shortcut',
         autoSave: store.state.settings.autoSaveConfident !== false,
       });
-      await sync.ack(r.inbox.map(i => i.id)).catch(() => {});
+      sync.ackNgam(r.inbox.map(i => i.id));   // không await — xem lamMoiNhe
       if (ing.saved || ing.dup) toast(ingestMessage(ing));
       sync.resetHash();
       sync.schedulePush(1500);
@@ -274,10 +274,15 @@ async function lamMoiNhe() {
       source: 'shortcut',
       autoSave: store.state.settings.autoSaveConfident !== false,
     });
-    await sync.ack(r.inbox.map(i => i.id)).catch(() => {});
+    /* KHÔNG await: đánh dấu "xong" trong Sheet là việc của Google, không phải
+       việc người dùng phải ngồi chờ. Bỏ nó khỏi đường chờ là bớt trọn một lượt
+       gọi — đo thật trên Apps Script là ~2,3 giây — trước khi tiền hiện ra. */
+    sync.ackNgam(r.inbox.map(i => i.id));
     if (ing.saved || ing.dup) toast(ingestMessage(ing));
     sync.resetHash();
     sync.schedulePush(1500);
+  } else {
+    sync.ackNgam();          // còn tồn đọng từ lượt trước thì nhân thể thử lại
   }
   return { ...r, ingested: ing };
 }

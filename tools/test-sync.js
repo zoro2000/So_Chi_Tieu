@@ -363,6 +363,51 @@ try {
   ok('lấy biên lai mới cũng không tải cả cuốn sổ', (dem2.pull || 0) === 0, JSON.stringify(dem2));
   ok('có đẩy lên để lưu biên lai mới', (dem2.push || 0) >= 1, JSON.stringify(dem2));
 
+  /* ---------- đánh dấu ngầm: màn hình không đứng chờ ---------- */
+  console.log('\n── đánh dấu "đã xử lý" không được chặn màn hình ──');
+  await callSync({ action: '__chamAck', ms: 2000 });   // Google trả lời ack sau 2 giây
+  await callSync({ action: 'inbox', src: 'shortcut',
+    text: 'VCB: SD TK 0071 -72,000VND luc 19-12-2026 10:00. ND AN TRUA' });
+
+  const t0 = Date.now();
+  const lmNhanh = await B.ev('window.__app.lamMoi()');
+  const doGiay = Date.now() - t0;
+  const co72 = await B.ev(`(async()=>(await window.__app.store.allTx()).some(t=>t.amount===72000))()`);
+  ok(`làm mới xong sau ${doGiay}ms, không chờ lệnh đánh dấu chậm 2000ms`,
+     lmNhanh === 'xong' && doGiay < 1200, `${doGiay}ms`);
+  ok('số tiền đã vào sổ ngay lúc đó', co72 === true);
+
+  /* Bấm ↻ lần nữa trong lúc Sheet chưa kịp đánh dấu: Google vẫn trả về đúng
+     dòng ấy. App phải tự nhớ là đã xử lý rồi, không được bóc tách lần nữa. */
+  await B.ev('window.__app.lamMoi()');
+  const so72 = await B.ev(`(async()=>(await window.__app.store.allTx()).filter(t=>t.amount===72000).length)()`);
+  ok('bấm làm mới lại lúc đang đánh dấu không ghi thành hai lần', so72 === 1, `${so72} giao dịch 72.000`);
+
+  await sleep(2600);                                   // chờ ack chậm xong hẳn
+  ok('rốt cuộc Google vẫn được đánh dấu',
+     ((await callSync({ action: 'pullInbox' })).inbox || []).length === 0);
+  ok('hàng chờ đánh dấu đã rỗng', (await B.ev('window.__app.sync.dangChoAck()')) === 0);
+
+  /* Đánh dấu hỏng giữa chừng thì phải nhớ mà thử lại, không thì dòng đó nằm
+     mãi ở trạng thái 'moi' và lần nào mở app cũng bị lấy về lại. */
+  await callSync({ action: '__chamAck', ms: 0 });
+  await callSync({ action: '__ackLoi', on: true });
+  await callSync({ action: 'inbox', src: 'shortcut',
+    text: 'VCB: SD TK 0071 -88,000VND luc 19-12-2026 11:00. ND CA PHE' });
+  await B.ev('window.__app.lamMoi()');
+  await sleep(400);
+  ok('đánh dấu hỏng thì giữ lại trong hàng chờ',
+     (await B.ev('window.__app.sync.dangChoAck()')) > 0);
+  ok('nhưng giao dịch vẫn vào sổ bình thường',
+     await B.ev(`(async()=>(await window.__app.store.allTx()).some(t=>t.amount===88000))()`));
+
+  await callSync({ action: '__ackLoi', on: false });
+  await B.ev('window.__app.lamMoi()');                 // lượt sau tự thử lại
+  await sleep(600);
+  ok('mạng tốt trở lại thì tự đánh dấu bù', (await B.ev('window.__app.sync.dangChoAck()')) === 0);
+  ok('và hộp thư sạch', ((await callSync({ action: 'pullInbox' })).inbox || []).length === 0);
+  await sleep(2200);                                   // để schedulePush chạy nốt
+
   /* ---------- ① vẫn phải phát hiện thay đổi phía Google ---------- */
   console.log('\n── nhẹ nhưng không bỏ sót ──');
   const idXoa = await B.ev(`(async()=>{const all=await window.__app.store.allTx();

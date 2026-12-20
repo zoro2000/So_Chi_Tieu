@@ -302,7 +302,7 @@ node tools/test-gs.js    # Apps Script: cửa sổ bảng chiếu, phát hiện 
 node tools/test-version.js  # số phiên bản khớp giữa version.js, sw.js, package.json, Cài đặt
 ```
 
-Kết quả hiện tại: `npm test` **56/56**, `smoke.js` **59/59**, `test-sync.js` **98/98**,
+Kết quả hiện tại: `npm test` **56/56**, `smoke.js` **59/59**, `test-sync.js` **107/107**,
 `test-gs.js` **9/9**, `test-version.js` **8/8**,
 `test-ocr.js` **5/5** (OCR mất ~1,8 giây cho một biên lai).
 

@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 const PORT = Number(process.argv[2]) || 8111;
 const TOKEN = process.argv[3] || 'token-thu-nghiem-123456789';
 
-const db = { backup: null, inbox: [], mirror: [], mirrorWritten: false, backupAt: 0 };
+const db = { backup: null, inbox: [], mirror: [], mirrorWritten: false, backupAt: 0, ackCham: 0, ackLoi: false };
 // mirror = cột id của tab GiaoDich; mirrorWritten = tab đã từng được ghi (tức là đã tồn tại)
 
 // Tab GiaoDich chỉ chiếu MIRROR_MONTHS tháng gần nhất — giống Code.gs.
@@ -123,10 +123,26 @@ function handle(req, res, params) {
     }
 
     case 'ack': {
+      if (db.ackLoi) return send(res, { ok: false, error: 'Giả vờ hỏng để kiểm thử.' });
       const want = new Set((params.ids || []).map(String));
       let n = 0;
       for (const it of db.inbox) if (want.has(it.id) && it.status !== 'xong') { it.status = 'xong'; n++; }
+      // db.ackCham: giả lập Apps Script trả lời chậm, để kiểm thử chứng minh
+      // được rằng màn hình KHÔNG đứng chờ lệnh đánh dấu này.
+      if (db.ackCham) return setTimeout(() => send(res, { ok: true, updated: n }), db.ackCham);
       return send(res, { ok: true, updated: n });
+    }
+
+    // chỉ dùng cho kiểm thử: bắt lệnh 'ack' hỏng, để thử hàng chờ đánh dấu lại
+    case '__ackLoi': {
+      db.ackLoi = !!params.on;
+      return send(res, { ok: true, ackLoi: db.ackLoi });
+    }
+
+    // chỉ dùng cho kiểm thử: bắt lệnh 'ack' trả lời chậm bao nhiêu mili giây
+    case '__chamAck': {
+      db.ackCham = Number(params.ms) || 0;
+      return send(res, { ok: true, ackCham: db.ackCham });
     }
 
     // chỉ dùng cho kiểm thử: giả lập người dùng xoá hàng trong Google Sheet

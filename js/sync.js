@@ -144,7 +144,8 @@ export async function pullInbox() {
   const quaHan = Date.now() - (c.fullAt || 0) > FULL_MS;
   await ghiMoc({ backupAt: r.backupAt });
   return {
-    inbox: r.inbox || [],
+    // Bỏ qua những mục lượt trước đã xử lý mà Sheet chưa kịp đánh dấu.
+    inbox: (r.inbox || []).filter(i => !choAck.has(String(i.id))),
     mirrorRows: Number(r.mirrorRows),
     canFull: doiBackup || doiMirror || quaHan,
     vi: doiMirror ? 'sheet' : doiBackup ? 'backup' : quaHan ? 'dinhky' : '',
@@ -163,6 +164,45 @@ export async function push(force = false) {
 
 /** Đánh dấu các mục trong hộp thư đã xử lý xong */
 export const ack = (ids) => call({ action: 'ack', ids });
+
+/* ---------------- đánh dấu ngầm, không bắt người dùng chờ ----------------
+   Đo thật trên Apps Script: mỗi lượt gọi tốn ~2,3 giây, mà riêng việc khởi
+   động đã mất ~1,3 giây — gần như không liên quan tới lượng dữ liệu. Lệnh
+   'ack' chỉ ghi chữ "xong" vào cột trạng thái trong Sheet; người dùng không
+   cần biết kết quả đó để nhìn thấy số tiền. Nên nó chạy song song với lúc vẽ
+   màn hình, và màn hình KHÔNG chờ nó nữa.
+
+   Đổi lại phải nhận hai hệ quả, và xử lý cả hai:
+     · Đánh dấu hỏng (mất mạng giữa chừng) -> dòng vẫn là 'moi', lần sau lấy
+       về lại. Nên giữ một hàng chờ và thử lại ở lượt sau.
+     · Trong lúc đang đánh dấu mà người dùng bấm ↻ tiếp -> Google vẫn trả về
+       đúng những dòng đó. Nên lọc chúng ra, đừng bóc tách lần nữa.
+   (Bóc tách lại cũng không sinh giao dịch trùng — findDuplicate chặn — nhưng
+   nó làm hiện lời báo "đã ghi trước đó", trông như app bị lẫn.) */
+const choAck = new Set();
+
+/** Những mục đã xử lý xong nhưng Sheet có thể chưa kịp đánh dấu */
+export const dangChoAck = () => choAck.size;
+
+/**
+ * Đánh dấu đã xử lý mà KHÔNG chặn ai cả. Gọi không cần await.
+ * Gọi với danh sách rỗng = chỉ thử lại những gì còn tồn đọng.
+ * @returns {Promise<number>} số dòng Google xác nhận đã đánh dấu
+ */
+export async function ackNgam(ids = []) {
+  for (const i of ids) choAck.add(String(i));
+  if (!choAck.size) return 0;
+  const lo = [...choAck];
+  try {
+    const r = await call({ action: 'ack', ids: lo });
+    for (const i of lo) choAck.delete(i);
+    return r?.updated ?? 0;
+  } catch (err) {
+    // Giữ nguyên hàng chờ: lượt làm mới sau sẽ thử lại cả lô.
+    console.warn('Chưa đánh dấu được hộp thư, sẽ thử lại:', err.message);
+    return 0;
+  }
+}
 
 /** Gửi một đoạn text vào hộp thư (dùng để thử phím tắt ngay trong app) */
 export const sendInbox = (text, src = 'app') => call({ action: 'inbox', text, src });
@@ -233,7 +273,9 @@ export async function syncNow({ silent = false } = {}) {
       full: true,
     });
     return {
-      merged, inbox: remote.inbox || [], pushed: !hold, held: hold,
+      merged,
+      inbox: (remote.inbox || []).filter(i => !choAck.has(String(i.id))),
+      pushed: !hold, held: hold,
       removed, deleted: remote.deleted,
     };
   } catch (err) {
