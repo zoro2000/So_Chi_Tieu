@@ -6,8 +6,8 @@
    nên không sợ quên một chỗ.
    ============================================================ */
 
-export const APP_VERSION  = '1.12.0';
+export const APP_VERSION  = '1.13.0';
 export const APP_RELEASED = '2026-12-20';   // ngày phát hành bản này
 
 /* Một dòng ngắn nói bản này có gì mới — hiện ở Cài đặt. */
-export const APP_NOTE = 'App tự lên bản mới, khỏi phải thoát ra mở lại.';
+export const APP_NOTE = 'Vuốt trái một dòng để Sửa hoặc Xoá — xoá nhầm thì bấm Hoàn tác.';

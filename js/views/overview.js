@@ -289,15 +289,24 @@ export function rowHTML(t) {
   const inc = t.type === 'income';
   const sub = [store.catName(t.categoryId), t.bank, t.source === 'ocr' || t.source === 'shortcut' ? 'đã quét' : '']
     .filter(Boolean).join(' · ');
+  /* Bọc thêm một lớp để vuốt trái lộ nút Sửa / Xoá (js/swipe.js).
+     Hai nút nằm DƯỚI dòng chứ không phải bên cạnh, nên khi không vuốt thì
+     chúng vô hình hoàn toàn và không chiếm chỗ. */
   return `
-    <button class="list-row" data-tx="${esc(t.id)}" type="button">
-      <span class="ic" aria-hidden="true">${esc(store.catIcon(t.categoryId))}</span>
-      <span style="min-width:0">
-        <span class="t1" style="display:block">${esc(t.note || store.catName(t.categoryId))}</span>
-        <span class="t2" style="display:block">${esc(sub)}</span>
-      </span>
-      <span class="amt ${inc ? 'inc' : ''}">${inc ? '+' : '−'}${esc(fmtNum(t.amount))}</span>
-    </button>`;
+    <div class="swipe" data-swipe>
+      <div class="swipe-acts" aria-hidden="true">
+        <button class="swipe-act sua" type="button" data-sua="${esc(t.id)}" tabindex="-1">Sửa</button>
+        <button class="swipe-act xoa" type="button" data-xoa="${esc(t.id)}" tabindex="-1">Xoá</button>
+      </div>
+      <button class="list-row" data-tx="${esc(t.id)}" type="button">
+        <span class="ic" aria-hidden="true">${esc(store.catIcon(t.categoryId))}</span>
+        <span style="min-width:0">
+          <span class="t1" style="display:block">${esc(t.note || store.catName(t.categoryId))}</span>
+          <span class="t2" style="display:block">${esc(sub)}</span>
+        </span>
+        <span class="amt ${inc ? 'inc' : ''}">${inc ? '+' : '−'}${esc(fmtNum(t.amount))}</span>
+      </button>
+    </div>`;
 }
 
 void addMonths;

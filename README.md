@@ -259,6 +259,7 @@ Manage_money/
 │   ├── app.js                 khởi động, điều hướng, deep link
 │   ├── util.js                tiền tệ VN, ngày tháng, bỏ dấu tiếng Việt
 │   ├── version.js             ★ số phiên bản — NGUỒN DUY NHẤT, hiện ở Cài đặt
+│   ├── swipe.js               vuốt trái một dòng để lộ nút Sửa / Xoá
 │   ├── db.js                  lớp bọc IndexedDB
 │   ├── store.js               trạng thái + mọi phép thống kê
 │   ├── parser.js              ★ bóc tách giao dịch từ text
@@ -304,7 +305,7 @@ node tools/test-version.js  # số phiên bản khớp giữa version.js, sw.js,
 node tools/test-update.js   # phát hành bản mới -> app có tự tải lại và chạy mã mới không
 ```
 
-Kết quả hiện tại: `npm test` **56/56**, `smoke.js` **59/59**, `test-sync.js` **107/107**,
+Kết quả hiện tại: `npm test` **56/56**, `smoke.js` **67/67**, `test-sync.js` **115/115**,
 `test-gs.js` **9/9**, `test-version.js` **8/8**, `test-update.js` **9/9**,
 `test-ocr.js` **5/5** (OCR mất ~1,8 giây cho một biên lai).
 

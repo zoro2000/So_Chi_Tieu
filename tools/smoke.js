@@ -237,6 +237,123 @@ const SEED = `
   await evalJS(`(${mucVer}).scrollIntoView({ block: 'center' })`, false); await sleep(400);
   await shot('3-phien-ban');
 
+  /* ── vuốt trái một dòng: Sửa / Xoá, và hoàn tác ── */
+  console.log('\n── vuốt trái để sửa / xoá ──');
+  await evalJS(`window.__app.navigate('tx')`, false); await sleep(1000);
+
+  // cử chỉ vuốt thật: dựng lại chuỗi chạm trên đúng toạ độ của dòng đầu tiên
+  const VUOT = `async function vuotTrai(hang, xa) {
+      const r = hang.getBoundingClientRect();
+      const y = Math.round(r.top + r.height / 2);
+      const x0 = Math.round(r.right - 30);
+      const mk = (x) => new Touch({ identifier: 7, target: hang, clientX: x, clientY: y });
+      const ev = (n, t) => hang.dispatchEvent(new TouchEvent(n, {
+        touches: n === 'touchend' ? [] : [t], changedTouches: [t], bubbles: true, cancelable: true }));
+      ev('touchstart', mk(x0));
+      for (let i = 1; i <= 10; i++) {
+        ev('touchmove', mk(x0 - xa * i / 10));
+        await new Promise(r2 => setTimeout(r2, 12));
+      }
+      ev('touchend', mk(x0 - xa));
+      await new Promise(r2 => setTimeout(r2, 320));
+    }`;
+
+  const moRa = await evalJS(`(async()=>{
+      ${VUOT}
+      const hang = document.querySelector('#view [data-swipe]');
+      if (!hang) return { loi: 'không thấy dòng nào' };
+      await vuotTrai(hang, 120);
+      const row = hang.querySelector('.list-row');
+      return { mo: hang.classList.contains('mo'),
+               dich: Math.round(row.getBoundingClientRect().left - hang.getBoundingClientRect().left),
+               coNut: !!hang.querySelector('[data-xoa]') && !!hang.querySelector('[data-sua]') };
+    })()`);
+  ok('vuốt trái thì dòng dịch sang và lộ hai nút',
+     moRa.mo === true && moRa.coNut === true && moRa.dich <= -150, JSON.stringify(moRa));
+
+  // dòng đang mở: chạm vào nó là đóng lại, KHÔNG bật ra form sửa
+  const chamDong = await evalJS(`(async()=>{
+      const hang = document.querySelector('#view [data-swipe]');
+      await new Promise(r => setTimeout(r, 450));   // qua khỏi chốt chặn chạm-giả
+      hang.querySelector('.list-row').click();
+      await new Promise(r => setTimeout(r, 350));
+      return { mo: hang.classList.contains('mo'),
+               form: !!document.querySelector('#sheet-root .sheet') };
+    })()`);
+  ok('chạm vào dòng đang mở thì đóng lại, không mở form sửa',
+     chamDong.mo === false && chamDong.form === false, JSON.stringify(chamDong));
+
+  // vuốt nhẹ chưa tới ngưỡng -> phải đàn về chỗ cũ
+  const nhe = await evalJS(`(async()=>{
+      ${VUOT}
+      const hang = document.querySelector('#view [data-swipe]');
+      await vuotTrai(hang, 25);
+      return hang.classList.contains('mo');
+    })()`);
+  ok('vuốt nhẹ chưa tới ngưỡng thì đàn về chỗ cũ', nhe === false);
+
+  // vuốt DỌC trên dòng -> không được kéo ngang (nếu không thì hỏng việc cuộn)
+  const doc = await evalJS(`(async()=>{
+      window.__app.swipe.dongHet();
+      await new Promise(r => setTimeout(r, 300));
+      const hang = document.querySelector('#view [data-swipe]');
+      const r = hang.getBoundingClientRect();
+      const x = Math.round(r.right - 30), y0 = Math.round(r.top + r.height / 2);
+      const mk = (yy) => new Touch({ identifier: 8, target: hang, clientX: x, clientY: yy });
+      const ev = (n, t) => hang.dispatchEvent(new TouchEvent(n, {
+        touches: n === 'touchend' ? [] : [t], changedTouches: [t], bubbles: true, cancelable: true }));
+      ev('touchstart', mk(y0));
+      for (let i = 1; i <= 10; i++) { ev('touchmove', mk(y0 - 12 * i)); await new Promise(r2=>setTimeout(r2,10)); }
+      ev('touchend', mk(y0 - 120));
+      await new Promise(r2 => setTimeout(r2, 300));
+      return hang.querySelector('.list-row').style.transform || 'none';
+    })()`);
+  ok('vuốt dọc trên dòng thì không kéo ngang', /^(none|translateX\(0)/.test(doc), doc);
+  // mở lại một dòng rồi mới chụp, để ảnh cho thấy đúng hai nút
+  await evalJS(`(async()=>{ ${VUOT}
+      await vuotTrai(document.querySelector('#view [data-swipe]'), 120); })()`);
+  await shot('4-vuot-trai');
+
+  // xoá rồi hoàn tác
+  const xoa = await evalJS(`(async()=>{
+      ${VUOT}
+      document.getElementById('toast-root').innerHTML = '';
+      const hang = document.querySelector('#view [data-swipe]');
+      const id = hang.querySelector('[data-tx]').dataset.tx;
+      const truoc = (await window.__app.store.allTx()).length;
+      await vuotTrai(hang, 120);
+      document.querySelector('#view [data-xoa]').click();
+      await new Promise(r => setTimeout(r, 700));
+      const sau = (await window.__app.store.allTx()).length;
+      const con = !!(await window.__app.store.getTx(id));
+      return { id, truoc, sau, con, bao: document.getElementById('toast-root').textContent,
+               coNut: !!document.querySelector('.toast-btn') };
+    })()`);
+  ok('bấm Xoá thì giao dịch biến mất ngay', xoa.sau === xoa.truoc - 1 && xoa.con === false,
+     JSON.stringify(xoa));
+  ok('và hiện lời báo kèm nút Hoàn tác', /Hoàn tác/.test(xoa.bao || '') && xoa.coNut === true,
+     JSON.stringify(xoa.bao));
+  await shot('5-hoan-tac');
+
+  const hoan = await evalJS(`(async()=>{
+      document.querySelector('.toast-btn').click();
+      await new Promise(r => setTimeout(r, 800));
+      const t = await window.__app.store.getTx(${JSON.stringify(xoa.id)});
+      const bia = await window.__app.store.state;
+      return { song: !!t, soLuong: (await window.__app.store.allTx()).length };
+    })()`);
+  ok('bấm Hoàn tác thì giao dịch sống lại', hoan.song === true && hoan.soLuong === xoa.truoc,
+     JSON.stringify(hoan));
+
+  // bia mộ phải bị gỡ, nếu không lần đồng bộ sau sẽ giết nó lần nữa
+  const biaMo = await evalJS(`(async()=>{
+      const d = await window.__app.store.exportAll();
+      return (d.tombstones || []).some(b => b.key === 'tx:' + ${JSON.stringify(xoa.id)});
+    })()`);
+  ok('bia mộ đã được gỡ, đồng bộ sau không xoá lại', biaMo === false);
+
+  await evalJS(`window.__app.navigate('overview')`, false); await sleep(600);
+
   // kiểm tra biểu đồ
   await evalJS(`window.__app.navigate('overview')`, false); await sleep(900);
   ok('có biểu đồ SVG', (await evalJS('document.querySelectorAll("svg.viz").length')) >= 3);

@@ -174,11 +174,38 @@ export async function deleteMany(ids) {
   return n;
 }
 
+/**
+ * Xoá một giao dịch.
+ * @returns {Promise<object|null>} bản ghi vừa xoá — giữ lại để còn hoàn tác
+ */
 export async function deleteTx(id) {
+  const cu = await db.get(STORE.tx, id);
   await db.del(STORE.tx, id);
   await db.put(STORE.tomb, { key: 'tx:' + id, id, kind: 'tx', deletedAt: Date.now() });
   state.txCache.clear();
   emit();
+  return cu || null;
+}
+
+/**
+ * Hoàn tác một lần xoá.
+ *
+ * Phải làm đủ HAI việc, thiếu một là giao dịch chết lần nữa:
+ *   1. Ghi lại bản ghi với updatedAt mới hơn mốc bia mộ. mergeRemote chỉ xoá
+ *      khi updatedAt <= deletedAt, nên bia mộ từ máy khác đẩy về cũng không
+ *      giết được nó nữa.
+ *   2. Bỏ bia mộ ở máy này, để lần đẩy tới không mang nó lên Google.
+ * Nếu lần xoá đã kịp đẩy lên Google rồi thì bia mộ trên đó vẫn còn, nhưng
+ * mốc thời gian mới hơn ở bước 1 thắng — giao dịch sống lại ở mọi máy.
+ */
+export async function khoiPhucTx(t) {
+  if (!t?.id) return null;
+  const lai = { ...t, updatedAt: Date.now() };
+  await db.put(STORE.tx, lai);
+  await db.del(STORE.tomb, 'tx:' + t.id);
+  state.txCache.clear();
+  emit();
+  return lai;
 }
 export const getTx = id => db.get(STORE.tx, id);
 

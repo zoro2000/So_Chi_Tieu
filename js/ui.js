@@ -15,6 +15,36 @@ export function toast(msg, ms = 2600) {
   setTimeout(() => t.remove(), ms);
 }
 
+/**
+ * Lời báo có kèm một nút bấm — dùng cho "Hoàn tác" sau khi xoá.
+ * Hết giờ mà không ai bấm thì coi như người dùng đồng ý, không hỏi lại.
+ * @param {string} msg   câu thông báo
+ * @param {string} nhan  chữ trên nút
+ * @param {() => any} khiBam
+ * @param {number} ms    bao lâu thì tự biến mất
+ */
+export function toastAction(msg, nhan, khiBam, ms = 6000) {
+  const root = document.getElementById('toast-root');
+  const t = el(`<div class="toast has-act">
+      <span>${esc(msg)}</span>
+      <button type="button" class="toast-btn">${esc(nhan)}</button>
+    </div>`);
+  root.appendChild(t);
+  let xong = false;
+  const dong = () => {
+    if (xong) return; xong = true;
+    t.style.opacity = '0'; t.style.transition = 'opacity .2s';
+    setTimeout(() => t.remove(), 220);
+  };
+  t.querySelector('.toast-btn').addEventListener('click', async () => {
+    if (xong) return;
+    dong();
+    await khiBam();
+  });
+  setTimeout(dong, ms);
+  return dong;
+}
+
 /* ---------------- lớp phủ tiến trình ---------------- */
 /** Hộp tiến trình chặn thao tác, dùng khi OCR chạy từ bất kỳ màn hình nào. */
 export function progressOverlay(title = 'Đang xử lý') {

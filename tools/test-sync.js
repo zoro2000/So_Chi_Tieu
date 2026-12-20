@@ -472,6 +472,76 @@ try {
   const conCu = await B.ev(`(async()=>(await window.__app.store.allTx()).some(t=>t.id===${JSON.stringify(cu)}))()`);
   ok('đồng bộ đầy đủ KHÔNG xoá mất giao dịch cũ', conCu === true);
 
+  /* ---------- xoá rồi hoàn tác: đồng bộ không được giết lại ---------- */
+  console.log('\n── hoàn tác sau khi xoá ──');
+  const idHT = await B.ev(`(async()=>{const S=window.__app.store;
+      const t = await S.addTx({ amount: 123000, direction:'expense', categoryId:'c_food',
+        ts: Date.now(), note:'thu hoan tac', source:'manual' });
+      return t.id;})()`);
+  await B.ev('window.__app.sync.push(true)');
+
+  // xoá, rồi ĐẨY LÊN — tức là bia mộ đã kịp sang tới Google
+  const banCu = await B.ev(`window.__app.store.deleteTx(${JSON.stringify(idHT)})`);
+  // Lấy ĐÚNG mốc xoá thật. Bịa ra một mốc gần đây là vô nghĩa: cả bài kiểm
+  // thử chạy trong vài giây nên mốc bịa dễ cũ hơn cả lúc tạo giao dịch, và
+  // khi đó phép thử không phân biệt được đúng sai.
+  const mocXoa = await B.ev(`(async()=>{const d = await window.__app.store.exportAll();
+      return (d.tombstones.find(b => b.key === 'tx:${idHT}') || {}).deletedAt || 0;})()`);
+  await B.ev('window.__app.sync.push(true)');
+  ok('lấy được mốc xoá thật để thử', mocXoa > 0, String(mocXoa));
+  ok('xoá xong thì Google cũng không còn',
+     !((await callSync({ action: 'pull' })).data.transactions || []).some(t => t.id === idHT));
+
+  // giờ mới hoàn tác
+  await B.ev(`window.__app.store.khoiPhucTx(${JSON.stringify(banCu)})`);
+  await B.ev('window.__app.sync.push(true)');
+  ok('hoàn tác thì giao dịch có lại trên máy',
+     await B.ev(`(async()=>!!(await window.__app.store.getTx(${JSON.stringify(idHT)})))()`));
+  ok('và có lại cả trên Google',
+     ((await callSync({ action: 'pull' })).data.transactions || []).some(t => t.id === idHT));
+
+  /* Phép thử thật sự nằm ở đây: bia mộ cũ vẫn còn trên Google (lần xoá
+     trước đã đẩy lên). Đồng bộ đầy đủ mà làm sai thứ tự so sánh thời gian
+     là giao dịch chết lần thứ hai, lần này thì im lặng. */
+  await B.ev('window.__app.sync.resetHash(); window.__app.runSync({ silent: true })');
+  await sleep(600);
+  ok('đồng bộ lại KHÔNG giết nó lần nữa',
+     await B.ev(`(async()=>!!(await window.__app.store.getTx(${JSON.stringify(idHT)})))()`));
+
+  /* Phép thử sắc hơn: bia mộ do MÁY KHÁC đẩy về sau khi mình đã hoàn tác.
+     Lần đẩy của mình không xoá được nó khỏi máy kia, nên nó sẽ quay lại.
+     Luật phải là: bia mộ cũ hơn lúc hoàn tác thì vô hiệu. */
+  const songSotBiaMo = await B.ev(`(async()=>{
+      const S = window.__app.store;
+      await S.mergeRemote({ app:'so-chi-tieu', transactions: [], categories: [], rules: [],
+        tombstones: [{ key:'tx:${idHT}', id:'${idHT}', kind:'tx', deletedAt: ${mocXoa} }] });
+      return !!(await S.getTx('${idHT}'));
+    })()`);
+  ok('bia mộ cũ từ máy khác đẩy về cũng không giết được', songSotBiaMo === true);
+
+  /* Và chiều ngược lại vẫn phải đúng: máy khác xoá SAU khi mình hoàn tác
+     thì đó là ý muốn mới nhất, phải nghe theo. */
+  const chetDung = await B.ev(`(async()=>{
+      const S = window.__app.store;
+      await S.mergeRemote({ app:'so-chi-tieu', transactions: [], categories: [], rules: [],
+        tombstones: [{ key:'tx:${idHT}', id:'${idHT}', kind:'tx', deletedAt: Date.now() + 60000 }] });
+      return !!(await S.getTx('${idHT}'));
+    })()`);
+  ok('nhưng máy khác xoá SAU khi hoàn tác thì vẫn xoá được', chetDung === false);
+
+  // dựng lại để các phép thử dưới chạy tiếp
+  await B.ev(`window.__app.store.khoiPhucTx(${JSON.stringify(banCu)})`);
+  await B.ev('window.__app.sync.push(true)');
+
+  // và sống sót cả khi mất sạch máy rồi khôi phục từ Google
+  await B.ev('location.reload()'); await sleep(2500);
+  await B.ev(`new Promise(r => { const t = setInterval(() => {
+      if (window.__app?.store?.state?.ready) { clearInterval(t); r(1); } }, 100); })`);
+  await B.ev('window.__app.runSync({ silent: true })');
+  await sleep(500);
+  ok('mở lại app vẫn còn',
+     await B.ev(`(async()=>!!(await window.__app.store.getTx(${JSON.stringify(idHT)})))()`));
+
   // dọn sạch: phép thử "chịu lỗi" phía sau bắt đầu từ sổ rỗng
   await B.ev('window.__app.store.wipeAll()');
   await B.ev('window.__app.sync.push(true)');

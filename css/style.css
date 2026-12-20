@@ -279,6 +279,23 @@ a { color: var(--accent); }
 .list-row .t2 { color: var(--text-2); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-row .amt { font-size: 15.5px; font-weight: 620; text-align: right; font-variant-numeric: tabular-nums; }
 .amt.inc { color: var(--good); }
+
+/* ---- vuốt trái một dòng để lộ nút Sửa / Xoá ---- */
+.swipe { position: relative; overflow: hidden; }
+.swipe-acts {
+  position: absolute; top: 0; right: 0; bottom: 0;
+  display: flex; width: 152px;   /* = RONG trong js/swipe.js */
+}
+.swipe-act {
+  flex: 1; border: 0; color: #fff; font-size: 14.5px; font-weight: 600;
+  display: grid; place-items: center;
+}
+.swipe-act.sua { background: var(--accent); }
+.swipe-act.xoa { background: var(--bad); }
+.swipe-act:active { filter: brightness(.9); }
+/* Dòng phải đục, nếu không hai nút sẽ hiện xuyên qua lúc chưa vuốt. */
+.swipe .list-row { position: relative; background: var(--surface-1); will-change: transform; }
+.swipe.mo .list-row { box-shadow: -1px 0 0 var(--divider); }
 .day-head {
   display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
   padding: 8px 16px; background: var(--surface-2);
@@ -395,6 +412,17 @@ textarea.input { min-height: 80px; resize: vertical; line-height: 1.45; }
   animation: toastIn .22s ease;
 }
 :root[data-theme="dark"] .toast { background: #2c2c2e; }
+/* Lời báo có nút bấm (Hoàn tác). .toast-root đặt pointer-events:none cho cả
+   vùng, nên riêng cái này phải bật lại thì mới chạm được. */
+.toast.has-act {
+  pointer-events: auto; display: flex; align-items: center; gap: 14px;
+  padding: 9px 10px 9px 16px;
+}
+.toast-btn {
+  flex: none; background: transparent; color: #4da3ff;
+  font-size: 14.5px; font-weight: 650; padding: 5px 10px; border-radius: 8px;
+}
+.toast-btn:active { background: rgba(255,255,255,.12); }
 @keyframes toastIn { from { transform: translateY(10px); opacity: 0 } }
 
 /* ---------------- charts ---------------- */

@@ -3,11 +3,12 @@
    ============================================================ */
 
 import * as store from './store.js';
-import { monthKey, addMonths, monthLabel, esc, $, $$, haptic } from './util.js';
+import { monthKey, addMonths, monthLabel, esc, fmtVND, $, $$, haptic } from './util.js';
 import { bindTips, bindTables } from './charts.js';
-import { txSheet, toast, confirmSheet } from './ui.js';
+import { txSheet, toast, toastAction, confirmSheet } from './ui.js';
 import { parseDeepLink } from './parser.js';
 import { initPull } from './pull.js';
+import * as swipe from './swipe.js';
 
 import * as Overview from './views/overview.js';
 import * as Transactions from './views/transactions.js';
@@ -73,7 +74,7 @@ const ctx = {
       .forEach(e => e.addEventListener('click', fn));
   },
 
-  /** Gắn sự kiện mở form sửa cho mọi dòng giao dịch */
+  /** Gắn sự kiện cho mọi dòng giao dịch: chạm để sửa, vuốt trái để Sửa / Xoá */
   onRow() {
     $$('[data-tx]', root).forEach(b => b.addEventListener('click', async () => {
       const t = await store.getTx(b.dataset.tx);
@@ -81,12 +82,41 @@ const ctx = {
       const r = await txSheet(t);
       if (r) ctx.refresh({ keepScroll: true });
     }));
+
+    swipe.gan(root);
+    $$('[data-sua]', root).forEach(b => b.addEventListener('click', async () => {
+      swipe.dongHet();
+      const t = await store.getTx(b.dataset.sua);
+      if (!t) return;
+      if (await txSheet(t)) ctx.refresh({ keepScroll: true });
+    }));
+    $$('[data-xoa]', root).forEach(b => b.addEventListener('click', () => xoaCoHoanTac(b.dataset.xoa)));
   },
 
   go(route) { navigate(route); },
   refresh(opts = {}) { return paint(opts); },
   applyTheme,
 };
+
+/**
+ * Xoá một giao dịch từ nút vuốt — xoá ngay, không hỏi lại.
+ *
+ * Cố ý KHÔNG dựng hộp xác nhận: hỏi trước mỗi lần xoá làm chậm việc dọn sổ,
+ * mà vẫn không cứu được ai bấm nhầm (người ta bấm "Đồng ý" theo phản xạ).
+ * Cho hoàn tác sau khi xoá thì vừa nhanh vừa thật sự cứu được.
+ * Hộp xác nhận trong form Sửa vẫn giữ: ở đó không có đường lùi nào khác.
+ */
+async function xoaCoHoanTac(id) {
+  const cu = await store.deleteTx(id);
+  if (!cu) return;
+  await paint({ keepScroll: true });
+  haptic(12);
+  toastAction(`Đã xoá ${fmtVND(cu.amount)}`, 'Hoàn tác', async () => {
+    await store.khoiPhucTx(cu);
+    await paint({ keepScroll: true });
+    toast('Đã khôi phục giao dịch');
+  });
+}
 
 /* ---------------- vẽ màn hình ---------------- */
 async function paint({ keepScroll = false } = {}) {
@@ -482,4 +512,4 @@ function taiLaiKhiRanh(lan = 0) {
 boot();
 
 // tiện cho việc gỡ lỗi trong Safari Web Inspector
-window.__app = { app, store, ctx, navigate, sync, runSync, lamMoi, dangBan, taiLaiKhiRanh };
+window.__app = { app, store, ctx, navigate, sync, runSync, lamMoi, dangBan, taiLaiKhiRanh, xoaCoHoanTac, swipe };
