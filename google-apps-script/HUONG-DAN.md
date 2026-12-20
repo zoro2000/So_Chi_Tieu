@@ -160,9 +160,26 @@ chỉ là phải trả lời thêm một câu hỏi.
 **Sửa ô trong tab GiaoDich thì không có tác dụng.** Mỗi lần đồng bộ, tab này bị ghi đè
 toàn bộ từ bản sao lưu. Muốn sửa số tiền, hạng mục hay ghi chú thì sửa trong app.
 
+**Tab GiaoDich chỉ chiếu 12 tháng gần nhất.** Tab này để bạn nhìn bằng mắt và vẽ biểu đồ,
+không phải nơi chứa dữ liệu — kho thật là tệp JSON trên Drive và bộ nhớ trong máy. Trước
+đây mỗi lần đồng bộ là xoá trắng rồi ghi lại **toàn bộ** lịch sử; sau vài năm, 20.000 giao
+dịch thành 200.000 ô phải ghi lại mỗi lần. Nay khối lượng ghi không tăng theo số năm bạn dùng.
+
+> Giao dịch cũ hơn 12 tháng **vẫn còn nguyên** trong app và trong tệp sao lưu, chỉ là không
+> hiện ra ở tab này. Và việc chúng vắng mặt **không** bị hiểu là bạn đã xoá: cơ chế đối chiếu
+> chỉ xét phần đáng lẽ có trong cửa sổ 12 tháng. Muốn đổi độ dài cửa sổ thì sửa
+> `MIRROR_MONTHS` ở đầu `Code.gs`.
+
 **Xung đột giữa hai máy.** Bản ghi nào có `updatedAt` mới hơn thì thắng. Khoản đã xoá
 có "bia mộ" nên không sống lại khi đồng bộ. Chỉ hạng mục và quy tắc là gộp thêm,
 không bao giờ bị xoá tự động.
+
+**Làm mới nhẹ.** Nút ↻ trong app gọi hành động `pullInbox` — chỉ đọc hộp thư, **không**
+tải tệp sao lưu về. Nó kèm hai con số lấy bằng một lệnh, không đọc ô nào: thời điểm tệp
+sao lưu đổi, và số dòng của tab `GiaoDich`. App so hai số đó với số nó nhớ từ lần đẩy
+trước; **lệch** thì mới chuyển sang đối chiếu đầy đủ (`pull`). Nhờ vậy thao tác thường
+gặp nhất — chụp biên lai xong bấm ↻ — không còn phải tải cả cuốn sổ chỉ để biết có một
+dòng mới. Nếu quá 6 tiếng chưa đối chiếu lần nào thì vẫn làm một lần cho chắc.
 
 **Giới hạn miễn phí.** Apps Script cho tài khoản Gmail thường: khoảng 20.000 lần gọi/ngày
 và 90 phút chạy/ngày. Ghi vài chục giao dịch một ngày thì không bao giờ chạm tới.

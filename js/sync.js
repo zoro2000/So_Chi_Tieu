@@ -94,12 +94,52 @@ export const ping = () => call({ action: 'ping' }, { method: 'GET' });
  *  Dùng POST để mã bảo vệ không đi trong URL (nhật ký máy chủ giữ URL lại). */
 export const pull = () => call({ action: 'pull' });
 
+/* ---------------- làm mới nhẹ ---------------- */
+
+/** Quá mốc này mà chẳng thấy dấu hiệu gì đổi thì vẫn đối chiếu đầy đủ một lần. */
+const FULL_MS = 6 * 60 * 60 * 1000;
+
+/** Ghi lại mốc "phía Google đang như thế nào" để lần sau so cho rẻ. */
+async function ghiMoc({ backupAt, mirrorRows, full = false } = {}) {
+  const patch = {};
+  if (backupAt != null) patch.backupAt = Number(backupAt) || 0;
+  if (mirrorRows != null && Number(mirrorRows) >= 0) patch.mirrorRows = Number(mirrorRows);
+  if (full) patch.fullAt = Date.now();
+  if (Object.keys(patch).length) await saveCfg(patch);
+}
+
+/**
+ * Chỉ hỏi hộp thư — KHÔNG tải bản sao lưu về.
+ *
+ * Chi phí của pull() tăng theo số giao dịch đã tích luỹ, mà chín phần mười
+ * số lần làm mới chỉ để hỏi "có biên lai mới không?". Hành động này trả lời
+ * đúng câu đó, cộng hai con số O(1) đủ để biết có cần đối chiếu đầy đủ không:
+ *   · tệp sao lưu đổi giờ    -> máy khác vừa ghi
+ *   · tab GiaoDich lệch dòng -> ai đó vừa xoá hàng trong bảng tính
+ */
+export async function pullInbox() {
+  const r = await call({ action: 'pullInbox' });
+  const c = cfg();
+  const doiBackup = Number(r.backupAt || 0) !== Number(c.backupAt || 0);
+  const doiMirror = Number(r.mirrorRows) >= 0 && c.mirrorRows != null
+                 && Number(r.mirrorRows) !== Number(c.mirrorRows);
+  const quaHan = Date.now() - (c.fullAt || 0) > FULL_MS;
+  await ghiMoc({ backupAt: r.backupAt });
+  return {
+    inbox: r.inbox || [],
+    mirrorRows: Number(r.mirrorRows),
+    canFull: doiBackup || doiMirror || quaHan,
+    vi: doiMirror ? 'sheet' : doiBackup ? 'backup' : quaHan ? 'dinhky' : '',
+  };
+}
+
 /** Đẩy toàn bộ sổ lên Google.
  *  @param {boolean} force bỏ qua chốt chống teo của Apps Script */
 export async function push(force = false) {
   const data = await store.exportAll();
   const r = await call({ action: 'push', data, force });
   await saveCfg({ lastAt: Date.now(), lastErr: '' });
+  await ghiMoc({ backupAt: r?.backupAt, mirrorRows: r?.mirrored });
   return r;
 }
 
@@ -163,9 +203,17 @@ export async function syncNow({ silent = false } = {}) {
     // GiaoDich, tức là lặng lẽ phục hồi đúng những hàng họ vừa xoá.
     const hold = pending > 0 && removed === 0;
     // Việc xoá mà chính người dùng vừa duyệt thì không cần chốt chống teo chặn lại nữa.
-    if (!hold) await pushCoHoi(removed > 0, silent);
+    const pr = hold ? null : await pushCoHoi(removed > 0, silent);
 
     await saveCfg({ lastAt: Date.now(), lastErr: '' });
+    // Vừa đối chiếu xong toàn bộ -> chốt lại mốc để các lần làm mới nhẹ sau
+    // đó biết đường so. Khi đang hoãn (hold) thì cố ý KHÔNG chốt mốc bảng
+    // chiếu, để mỗi lần làm mới vẫn thấy lệch và vẫn hỏi lại người dùng.
+    await ghiMoc({
+      backupAt: pr?.backupAt,
+      mirrorRows: hold ? null : (pr?.mirrored ?? remote.mirrorRows),
+      full: true,
+    });
     return {
       merged, inbox: remote.inbox || [], pushed: !hold, held: hold,
       removed, deleted: remote.deleted,
@@ -193,17 +241,26 @@ export function schedulePush(delay = 6000) {
         data.categories.length + ':' + (data.tombstones?.length || 0);
       if (h === lastHash) return;          // chưa có gì đổi
 
-      // Kéo về trước khi đẩy, nếu không việc người dùng xoá hàng trong
-      // Google Sheet sẽ bị bản đẩy lên ghi đè mất.
+      /* Phải chắc không ai vừa xoá hàng trong Google Sheet rồi mới được đẩy,
+         vì đẩy là ghi đè tab GiaoDich — đúng những hàng vừa xoá sẽ mọc lại.
+         Trước đây chỗ này gọi pull() đầy đủ, tức tải cả cuốn sổ về chỉ để
+         kiểm tra. Nay hỏi bằng pullInbox(): số dòng của tab lấy bằng một
+         lệnh O(1), khớp với số ta ghi lần trước thì chắc chắn không ai đụng,
+         khỏi tải gì. Chỉ khi lệch mới bỏ tiền ra kéo về đầy đủ. */
       if (deleteHandler) {
         try {
-          const remote = await pull();
-          const pending = remote.deleted?.ids?.length || 0;
-          if (pending) {
-            const removed = (await deleteHandler(remote.deleted, { silent: true })) || 0;
-            if (!removed) return;   // chốt an toàn chặn -> hoãn đẩy, đừng ghi đè Sheet
+          const nhe = await pullInbox();
+          const c = cfg();
+          const nghiNgo = c.mirrorRows == null || Number(nhe.mirrorRows) !== Number(c.mirrorRows);
+          if (nghiNgo) {
+            const remote = await pull();
+            const pending = remote.deleted?.ids?.length || 0;
+            if (pending) {
+              const removed = (await deleteHandler(remote.deleted, { silent: true })) || 0;
+              if (!removed) return;   // chốt an toàn chặn -> hoãn đẩy, đừng ghi đè Sheet
+            }
           }
-        } catch { /* kéo về lỗi thì vẫn đẩy, lần sau bắt lại */ }
+        } catch { /* hỏi lỗi thì vẫn đẩy, lần sau bắt lại */ }
       }
 
       const r = await call({ action: 'push', data: await store.exportAll(), force: false })
@@ -211,6 +268,7 @@ export function schedulePush(delay = 6000) {
       if (!r) return;        // bị chặn vì teo -> để lần đồng bộ có mặt người dùng xử lý
       lastHash = h;
       await saveCfg({ lastAt: Date.now(), lastErr: '' });
+      await ghiMoc({ backupAt: r.backupAt, mirrorRows: r.mirrored });
     } catch (err) {
       await saveCfg({ lastErr: err.message });
       console.warn('Đẩy dữ liệu lên Google thất bại:', err.message);

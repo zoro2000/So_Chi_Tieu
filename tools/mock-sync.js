@@ -11,8 +11,18 @@ import { createHash } from 'node:crypto';
 const PORT = Number(process.argv[2]) || 8111;
 const TOKEN = process.argv[3] || 'token-thu-nghiem-123456789';
 
-const db = { backup: null, inbox: [], mirror: [], mirrorWritten: false };
+const db = { backup: null, inbox: [], mirror: [], mirrorWritten: false, backupAt: 0 };
 // mirror = cột id của tab GiaoDich; mirrorWritten = tab đã từng được ghi (tức là đã tồn tại)
+
+// Tab GiaoDich chỉ chiếu MIRROR_MONTHS tháng gần nhất — giống Code.gs.
+const MIRROR_MONTHS = 12;
+function mirrorCutoff() {
+  const d = new Date();
+  d.setMonth(d.getMonth() - MIRROR_MONTHS);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+const trongCuaSo = txs => txs.filter(t => t && Number(t.ts) >= mirrorCutoff());
 const bam = t => createHash('sha256').update(t).digest('base64url').slice(0, 22);
 let seq = 0;
 
@@ -26,10 +36,15 @@ const send = (res, obj) => {
   }).end(body);
 };
 
+const dem = {};   // đếm số lần gọi từng hành động, để kiểm thử chứng minh được
+                  // rằng làm mới nhẹ KHÔNG tải cả cuốn sổ về
+
 function handle(req, res, params) {
   if (String(params.token || '') !== TOKEN) {
     return send(res, { ok: false, error: 'Mã bảo vệ (token) không đúng.' });
   }
+  const act = String(params.action || '');
+  if (act[0] !== '_') dem[act] = (dem[act] || 0) + 1;
   const pending = () => db.inbox.filter(i => i.status !== 'xong');
 
   switch (params.action) {
@@ -43,22 +58,35 @@ function handle(req, res, params) {
 
     case 'pull': {
       const txs = db.backup?.transactions || [];
+      const canCo = trongCuaSo(txs);          // chỉ xét phần đáng lẽ có trong bảng chiếu
       const present = new Set(db.mirror);
       // Tab chưa từng được ghi -> không kết luận gì. Đã ghi rồi mà giờ rỗng
       // -> người dùng vừa xoá sạch bảng, phải báo lên chứ không lờ đi.
-      const trong = db.mirrorWritten && !db.mirror.length && txs.length > 0;
+      const trong = db.mirrorWritten && !db.mirror.length && canCo.length > 0;
       return send(res, {
         ok: true, data: db.backup,
         inbox: pending().map(({ id, at, src, text }) => ({ id, at, src, text })),
+        backupAt: db.backupAt,
+        mirrorRows: db.mirrorWritten ? db.mirror.length : -1,
         deleted: {
-          ids: trong ? txs.map(t => t.id)
-             : db.mirror.length ? txs.filter(t => !present.has(t.id)).map(t => t.id) : [],
+          ids: trong ? canCo.map(t => t.id)
+             : db.mirror.length ? canCo.filter(t => !present.has(t.id)).map(t => t.id) : [],
           mirrorRows: db.mirror.length,
-          backupRows: txs.length,
+          backupRows: canCo.length,
           mirrorEmpty: trong,
+          months: MIRROR_MONTHS,
         },
       });
     }
+
+    // Làm mới nhẹ: chỉ hộp thư + hai con số O(1) để app biết có cần đối chiếu đầy đủ.
+    case 'pullInbox':
+      return send(res, {
+        ok: true,
+        inbox: pending().map(({ id, at, src, text }) => ({ id, at, src, text })),
+        backupAt: db.backupAt,
+        mirrorRows: db.mirrorWritten ? db.mirror.length : -1,
+      });
 
     case 'push': {
       const d = params.data;
@@ -71,9 +99,14 @@ function handle(req, res, params) {
           error: `Bản gửi lên chỉ có ${moi} giao dịch trong khi bản đang lưu có ${cu}.` });
       }
       db.backup = d;
-      db.mirror = (d.transactions || []).map(t => t.id);   // tab GiaoDich bị ghi đè toàn bộ
+      // tab GiaoDich bị ghi đè toàn bộ, nhưng chỉ chiếu cửa sổ gần đây
+      db.mirror = trongCuaSo(d.transactions || []).map(t => t.id);
       db.mirrorWritten = true;
-      return send(res, { ok: true, saved: (d.transactions || []).length });
+      db.backupAt = Date.now();
+      return send(res, {
+        ok: true, saved: (d.transactions || []).length,
+        mirrored: db.mirror.length, backupAt: db.backupAt,
+      });
     }
 
     case 'inbox': {
@@ -101,6 +134,18 @@ function handle(req, res, params) {
       db.mirror = db.mirror.filter(id => !want.has(id));
       return send(res, { ok: true, removed: before - db.mirror.length, mirrorRows: db.mirror.length });
     }
+
+    // chỉ dùng cho kiểm thử: đọc và đặt lại bộ đếm hành động
+    case '__dem': {
+      const ban = { ...dem };
+      if (params.reset) for (const k of Object.keys(dem)) delete dem[k];
+      return send(res, { ok: true, dem: ban });
+    }
+
+    // chỉ dùng cho kiểm thử: giả lập một máy khác vừa ghi đè bản sao lưu
+    case '__doiBackup':
+      db.backupAt = Date.now() + 1000;
+      return send(res, { ok: true, backupAt: db.backupAt });
 
     // giả lập bảng tính hỏng / lỡ tay xoá sạch
     case '__xoaSach':

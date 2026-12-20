@@ -218,11 +218,28 @@ mọi thứ vừa xoá rồi dọn luôn bản sao lưu trên Drive — xoá tr�
 lần kéo dữ liệu về kế tiếp sẽ nhập nguyên bản sao lưu trở lại, vì không còn gì nói rằng
 những bản ghi đó đã bị xoá có chủ đích.
 
-**Làm mới ngay khi cần.** Nút **↻** ở góc phải thanh tiêu đề có mặt ở mọi màn hình, và
-vuốt xuống khi đang ở đầu trang cũng làm điều y hệt: kéo hộp thư + bản sao lưu về, ghi các
-biên lai mới vào sổ, đẩy sổ lên lại, rồi vẽ lại màn hình. Khác với đồng bộ nền, nó không im
-lặng — có lỗi thì báo, có hàng bạn vừa xoá trong Sheet thì hỏi ngay tại đó. Tiện thể nó cũng
-hỏi xem có bản app mới không, nên không phải đóng hẳn app rồi mở lại để cập nhật.
+**Làm mới ngay khi cần — và làm mới *rẻ*.** Nút **↻** ở góc phải thanh tiêu đề có mặt ở mọi
+màn hình, và vuốt xuống khi đang ở đầu trang cũng làm điều y hệt. Nó chạy **hai nấc**:
+
+1. **Nấc nhẹ, luôn chạy** — chỉ hỏi hộp thư (`pullInbox`), không tải bản sao lưu về. Chi phí
+   không đổi dù sổ có 50 hay 50.000 giao dịch.
+2. **Nấc đầy đủ, chỉ khi có dấu hiệu** — tệp sao lưu đổi giờ (máy khác vừa ghi), tab
+   `GiaoDich` lệch số dòng (ai đó vừa xoá hàng), hoặc đã quá 6 tiếng chưa đối chiếu.
+
+Hai dấu hiệu đó lấy bằng một lệnh O(1) ở phía Google, không đọc ô nào, nên nấc một vẫn
+rẻ. Trước đây **mọi** lần làm mới đều tải cả cuốn sổ về chỉ để hỏi "có biên lai mới không?" —
+7 MB ở mốc 20.000 giao dịch. Nay thao tác thường gặp nhất, chụp biên lai xong bấm ↻,
+không tải gì ngoài đúng dòng mới.
+
+Khác với đồng bộ nền, nó không im lặng — có lỗi thì báo, có hàng bạn vừa xoá trong Sheet
+thì hỏi ngay tại đó. Tiện thể nó cũng hỏi xem có bản app mới không, nên không phải đóng
+hẳn app rồi mở lại để cập nhật.
+
+**Tab GiaoDich chỉ chiếu 12 tháng gần nhất** (`MIRROR_MONTHS` trong `Code.gs`). Mỗi lần đẩy
+lên là tab bị ghi lại từ đầu, nên nếu chiếu cả lịch sử thì khối lượng ghi tăng mãi theo số
+năm bạn dùng. Giao dịch cũ hơn vẫn còn đủ trong app và trong tệp sao lưu; việc chúng vắng
+mặt ở tab **không** bị hiểu là bạn đã xoá — cơ chế đối chiếu chỉ xét phần đáng lẽ có trong
+cửa sổ đó.
 
 Quy tắc hợp nhất khi hai nơi cùng sửa: bản ghi có `updatedAt` mới hơn thì thắng; khoản đã xoá
 để lại “bia mộ” nên **không sống lại**; hạng mục và quy tắc chỉ gộp thêm, không tự xoá.
@@ -262,6 +279,7 @@ Manage_money/
     ├── test-parser.js         56 ca kiểm thử bộ bóc tách
     ├── test-ocr.js            kiểm thử OCR thật từ đầu đến cuối
     ├── test-sync.js           kiểm thử vòng đời: phím tắt → sổ → sao lưu → khôi phục
+    ├── test-gs.js             chạy thẳng Code.gs trong Node với API Google giả lập
     └── smoke.js               chạy app trong Chrome, chụp ảnh, bắt lỗi
 ```
 
@@ -278,9 +296,11 @@ npm run serve        # cửa sổ 1: máy chủ
 node tools/smoke.js  # cửa sổ 2: 56 ca — chạy app thật trong Chrome, chụp ảnh vào .smoke/
 node tools/test-ocr.js   # OCR thật: vẽ biên lai giả → đọc → bóc tách → đoán hạng mục
 node tools/test-sync.js  # đồng bộ: phím tắt → hộp thư → sổ → Drive → xoá → khôi phục
+node tools/test-gs.js    # Apps Script: cửa sổ bảng chiếu, phát hiện xoá hàng (không cần mạng)
 ```
 
-Kết quả hiện tại: `npm test` **56/56**, `smoke.js` **56/56**, `test-sync.js` **78/78**,
+Kết quả hiện tại: `npm test` **56/56**, `smoke.js` **56/56**, `test-sync.js` **94/94**,
+`test-gs.js` **9/9**,
 `test-ocr.js` **5/5** (OCR mất ~1,8 giây cho một biên lai).
 
 `test-sync.js` tự dựng máy chủ giả đúng giao thức của Apps Script rồi diễn lại trọn vòng đời:

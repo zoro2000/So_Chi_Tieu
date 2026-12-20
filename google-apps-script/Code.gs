@@ -32,6 +32,7 @@ var BACKUP_FILE = 'so-chi-tieu-backup.json';
 var TAB_INBOX   = 'HopThuDen';
 var TAB_TX      = 'GiaoDich';
 var MAX_INBOX   = 500;
+var MIRROR_MONTHS = 12;   // tab GiaoDich chỉ chiếu N tháng gần nhất (xem mirrorTransactions)
 var LOCK_MS     = 20000;
 var TRUNG_MS    = 10 * 60 * 1000;   // bỏ qua biên lai trùng trong 10 phút
 
@@ -125,6 +126,7 @@ function handle(req) {
     switch (String(req.action || '')) {
       case 'ping':  return out(doPing());
       case 'pull':  return out(doPull());
+      case 'pullInbox': return out(doPullInbox());
       case 'push':  return out(withLock(function () {
                       return doPush(req.data, req.force === true || req.force === 'true');
                     }));
@@ -168,7 +170,47 @@ function doPing() {
 
 function doPull() {
   var backup = readBackup();
-  return { ok: true, data: backup, inbox: readInbox(), deleted: missingFromMirror(backup) };
+  return {
+    ok: true, data: backup, inbox: readInbox(), deleted: missingFromMirror(backup),
+    backupAt: backupStamp(), mirrorRows: mirrorRowCount()
+  };
+}
+
+/**
+ * Làm mới NHẸ: chỉ hộp thư, không đụng tới bản sao lưu.
+ *
+ * doPull phải tải cả cuốn sổ từ Drive, nên chi phí của nó tăng theo số năm
+ * bạn dùng app. Mà chín phần mười số lần bấm ↻ chỉ để hỏi "có biên lai mới
+ * không?" — câu đó chỉ cần hộp thư, vốn đã chặn ở MAX_INBOX dòng.
+ *
+ * Hai con số kèm theo đều lấy bằng một lệnh O(1), không đọc ô nào:
+ *   backupAt   — tệp sao lưu đổi lúc nào (máy khác vừa ghi?)
+ *   mirrorRows — tab GiaoDich đang có bao nhiêu dòng (ai vừa xoá hàng?)
+ * App so hai số này với số nó nhớ; lệch thì mới cần đồng bộ đầy đủ.
+ */
+function doPullInbox() {
+  return { ok: true, inbox: readInbox(), backupAt: backupStamp(), mirrorRows: mirrorRowCount() };
+}
+
+/** Dấu thời gian của tệp sao lưu — không đọc nội dung tệp. */
+function backupStamp() {
+  var f = backupFile(false);
+  return f ? f.getLastUpdated().getTime() : 0;
+}
+
+/** Số dòng dữ liệu trong tab GiaoDich — getLastRow() không chuyển ô nào về. */
+function mirrorRowCount() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TAB_TX);
+  if (!sh) return -1;                      // chưa từng đẩy lên
+  return Math.max(0, sh.getLastRow() - 1);
+}
+
+/** Mốc thời gian cũ nhất còn được chiếu sang tab GiaoDich. */
+function mirrorCutoff() {
+  var d = new Date();
+  d.setMonth(d.getMonth() - MIRROR_MONTHS);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
 }
 
 /**
@@ -179,9 +221,21 @@ function doPull() {
  * có chốt an toàn và có chỗ để hỏi lại người dùng.
  */
 function missingFromMirror(backup) {
-  var kq = { ids: [], mirrorRows: 0, backupRows: 0, mirrorEmpty: false };
+  var kq = { ids: [], mirrorRows: 0, backupRows: 0, mirrorEmpty: false, months: MIRROR_MONTHS };
   if (!backup || !backup.transactions || !backup.transactions.length) return kq;
-  kq.backupRows = backup.transactions.length;
+
+  /* Tab GiaoDich chỉ chiếu MIRROR_MONTHS tháng gần nhất, nên giao dịch cũ hơn
+     VẮNG MẶT ở đó là chuyện bình thường — không phải bạn vừa xoá. Chỉ đem so
+     những giao dịch đáng lẽ phải có mặt; nếu không, mỗi lần đồng bộ app sẽ
+     tưởng bạn vừa xoá sạch lịch sử. */
+  var cut = mirrorCutoff();
+  var canCo = [];
+  for (var c = 0; c < backup.transactions.length; c++) {
+    var bt = backup.transactions[c];
+    if (bt && bt.id && Number(bt.ts) >= cut) canCo.push(bt);
+  }
+  kq.backupRows = canCo.length;
+  if (!canCo.length) return kq;              // cửa sổ rỗng -> bảng rỗng là đúng
 
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TAB_TX);
   if (!sh) return kq;                        // chưa từng đẩy lên -> không kết luận gì
@@ -196,11 +250,7 @@ function missingFromMirror(backup) {
        tự đầy trở lại ngay sau đó.
        Vẫn không tự xoá: chỉ báo sự thật, app sẽ hỏi lại người dùng. */
     kq.mirrorEmpty = true;
-    for (var k = 0; k < backup.transactions.length; k++) {
-      if (backup.transactions[k] && backup.transactions[k].id) {
-        kq.ids.push(backup.transactions[k].id);
-      }
-    }
+    for (var k = 0; k < canCo.length; k++) kq.ids.push(canCo[k].id);
     return kq;
   }
 
@@ -211,9 +261,8 @@ function missingFromMirror(backup) {
     var id = String(vals[i][0] || '').trim();
     if (id) present[id] = true;
   }
-  for (var j = 0; j < backup.transactions.length; j++) {
-    var t = backup.transactions[j];
-    if (t && t.id && !present[t.id]) kq.ids.push(t.id);
+  for (var j = 0; j < canCo.length; j++) {
+    if (!present[canCo[j].id]) kq.ids.push(canCo[j].id);
   }
   return kq;
 }
@@ -240,8 +289,10 @@ function doPush(data, force) {
   }
 
   writeBackup(data);
-  mirrorTransactions(data);
-  return { ok: true, saved: moi, truocDo: soCu };
+  var daChieu = mirrorTransactions(data);
+  // App nhớ hai số này để lần làm mới NHẸ sau đó biết có gì đổi ở phía Google
+  // hay không, mà không phải tải lại cả cuốn sổ.
+  return { ok: true, saved: moi, truocDo: soCu, mirrored: daChieu, backupAt: backupStamp() };
 }
 
 /** Phím tắt iOS gọi hành động này sau khi trích xuất văn bản từ ảnh */
@@ -431,8 +482,17 @@ function mirrorTransactions(data) {
   var cats = data.categories || [];
   for (var i = 0; i < cats.length; i++) catName[cats[i].id] = cats[i].name;
 
+  /* Chỉ chiếu MIRROR_MONTHS tháng gần nhất.
+     Tab này để bạn nhìn bằng mắt và vẽ biểu đồ Sheets, KHÔNG phải nơi chứa
+     dữ liệu — kho thật là tệp JSON trên Drive và IndexedDB trong máy. Trước
+     đây mỗi lần đẩy lên là xoá trắng rồi ghi lại toàn bộ lịch sử: 20.000 giao
+     dịch thành 200.000 ô mỗi lần đồng bộ. Cắt còn 12 tháng thì khối lượng ghi
+     không tăng theo số năm bạn dùng app, mà vẫn đủ để xem và để xoá hàng. */
+  var cut = mirrorCutoff();
   var rows = [HEAD_TX];
-  var tx = (data.transactions || []).slice().sort(function (a, b) { return a.ts - b.ts; });
+  var tx = (data.transactions || [])
+    .filter(function (t) { return t && Number(t.ts) >= cut; })
+    .sort(function (a, b) { return a.ts - b.ts; });
   for (var j = 0; j < tx.length; j++) {
     var t = tx[j];
     var d = new Date(t.ts);
@@ -455,9 +515,12 @@ function mirrorTransactions(data) {
   sh.getRange(1, 1, 1, HEAD_TX.length).setFontWeight('bold');
   sh.getRange('A1').setNote(
     'Xoá cả một hàng ở đây = xoá hẳn giao dịch đó khỏi app ở lần đồng bộ sau.\n' +
-    'Sửa ô thì KHÔNG có tác dụng: tab này được ghi đè mỗi lần đồng bộ.');
+    'Sửa ô thì KHÔNG có tác dụng: tab này được ghi đè mỗi lần đồng bộ.\n' +
+    'Tab chỉ hiển thị ' + MIRROR_MONTHS + ' tháng gần nhất. Giao dịch cũ hơn vẫn còn\n' +
+    'đủ trong app và trong tệp sao lưu trên Drive, chỉ là không chiếu ra đây.');
   if (rows.length > 1) sh.getRange(2, 4, rows.length - 1, 1).setNumberFormat('#,##0 "₫"');
   sh.setColumnWidth(6, 260);
+  return rows.length - 1;
 }
 
 function pad(n) { return (n < 10 ? '0' : '') + n; }

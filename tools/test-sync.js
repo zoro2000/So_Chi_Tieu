@@ -334,6 +334,84 @@ try {
   ok('đồng bộ lại không dựng lại gì',
      (await B.ev('window.__app.runSync({ silent: true })'))?.merged?.txAdded === 0);
 
+  /* ---------- ① làm mới nhẹ: không tải cả cuốn sổ ---------- */
+  console.log('\n── làm mới nhẹ (chỉ hộp thư) ──');
+  const demCall = async (reset = false) => (await callSync({ action: '__dem', reset })).dem;
+
+  // dựng lại một ít dữ liệu rồi chốt mốc bằng một lần đẩy
+  await B.ev(`(async()=>{const S=window.__app.store;
+      const now = Date.now();
+      for (let i = 0; i < 4; i++) await S.addTx({ amount: 60000 + i*1000, direction:'expense',
+        categoryId:'c_food', ts: now - i*86400000, note:'nhe '+i, source:'manual' });})()`);
+  await B.ev('window.__app.sync.push(true)');
+  await demCall(true);
+
+  const lm1 = await B.ev('window.__app.lamMoi()');
+  const dem1 = await demCall(true);
+  ok('làm mới khi không có gì mới vẫn chạy xong', lm1 === 'xong', String(lm1));
+  ok('chỉ hỏi hộp thư, KHÔNG tải bản sao lưu', (dem1.pull || 0) === 0, JSON.stringify(dem1));
+  ok('đúng một lần gọi pullInbox', dem1.pullInbox === 1, JSON.stringify(dem1));
+  ok('không đẩy lại khi chẳng có gì đổi', (dem1.push || 0) === 0, JSON.stringify(dem1));
+
+  // có biên lai mới -> vẫn về được, và vẫn không phải tải cả sổ
+  await callSync({ action: 'inbox', text: 'VCB: SD TK 0071 -45,000VND luc 19-12-2026 08:10. ND GUI XE', src: 'shortcut' });
+  const lm2 = await B.ev('window.__app.lamMoi()');
+  await sleep(2600);                       // chờ schedulePush(1500) chạy xong
+  const dem2 = await demCall(true);
+  const co45 = await B.ev(`(async()=>(await window.__app.store.allTx()).some(t=>t.amount===45000))()`);
+  ok('biên lai mới về tới sổ', lm2 === 'xong' && co45 === true, String(lm2));
+  ok('lấy biên lai mới cũng không tải cả cuốn sổ', (dem2.pull || 0) === 0, JSON.stringify(dem2));
+  ok('có đẩy lên để lưu biên lai mới', (dem2.push || 0) >= 1, JSON.stringify(dem2));
+
+  /* ---------- ① vẫn phải phát hiện thay đổi phía Google ---------- */
+  console.log('\n── nhẹ nhưng không bỏ sót ──');
+  const idXoa = await B.ev(`(async()=>{const all=await window.__app.store.allTx();
+      return all.find(t=>t.amount===45000).id;})()`);
+  await callSync({ action: '__xoaHang', ids: [idXoa] });
+  await demCall(true);
+  await B.ev('window.__app.lamMoi()');
+  const dem3 = await demCall(true);
+  const con45 = await B.ev(`(async()=>(await window.__app.store.allTx()).some(t=>t.amount===45000))()`);
+  ok('xoá hàng trong Sheet thì tự chuyển sang đối chiếu đầy đủ', (dem3.pull || 0) >= 1, JSON.stringify(dem3));
+  ok('và giao dịch bị xoá theo', con45 === false);
+
+  await B.ev('window.__app.sync.push(true)');
+  await callSync({ action: '__doiBackup' });
+  await demCall(true);
+  await B.ev('window.__app.lamMoi()');
+  const dem4 = await demCall(true);
+  ok('máy khác ghi bản sao lưu thì cũng đối chiếu đầy đủ', (dem4.pull || 0) >= 1, JSON.stringify(dem4));
+
+  /* ---------- ② tab GiaoDich chỉ chiếu 12 tháng gần nhất ---------- */
+  console.log('\n── cửa sổ 12 tháng của tab GiaoDich ──');
+  const cu = await B.ev(`(async()=>{const S=window.__app.store;
+      const t = await S.addTx({ amount: 777000, direction:'expense', categoryId:'c_food',
+        ts: Date.now() - 800*86400000, note:'giao dich hai nam truoc', source:'manual' });
+      return t?.id || (await S.allTx()).find(x=>x.amount===777000).id;})()`);
+  const pushRes = await B.ev('window.__app.sync.push(true)');
+  const tongSo = await B.ev('(async()=>(await window.__app.store.allTx()).length)()');
+  ok('giao dịch cũ KHÔNG được chiếu vào tab', pushRes.mirrored === tongSo - 1,
+     `chiếu ${pushRes.mirrored} / sổ ${tongSo}`);
+  ok('bản sao lưu vẫn giữ đủ giao dịch cũ',
+     (await callSync({ action: 'pull' })).data.transactions.length === tongSo);
+
+  // Cái bẫy: vắng mặt trong bảng chiếu KHÔNG được hiểu là đã bị xoá.
+  const sauCuaSo = await callSync({ action: 'pull' });
+  ok('giao dịch ngoài cửa sổ không bị coi là đã xoá',
+     (sauCuaSo.deleted?.ids || []).length === 0, JSON.stringify(sauCuaSo.deleted));
+  ok('chỉ đối chiếu phần trong cửa sổ', sauCuaSo.deleted.backupRows === tongSo - 1,
+     JSON.stringify(sauCuaSo.deleted));
+
+  await B.ev('window.__app.runSync({ silent: true })');
+  const conCu = await B.ev(`(async()=>(await window.__app.store.allTx()).some(t=>t.id===${JSON.stringify(cu)}))()`);
+  ok('đồng bộ đầy đủ KHÔNG xoá mất giao dịch cũ', conCu === true);
+
+  // dọn sạch: phép thử "chịu lỗi" phía sau bắt đầu từ sổ rỗng
+  await B.ev('window.__app.store.wipeAll()');
+  await B.ev('window.__app.sync.push(true)');
+  ok('dọn xong, sổ về rỗng',
+     (await B.ev('(async()=>(await window.__app.store.allTx()).length)()')) === 0);
+
   /* ---------- lỗi mạng không làm hỏng app ---------- */
   console.log('\n── chịu lỗi ──');
   await B.ev(`window.__app.store.savePrefs({ sync: { url: 'https://127.0.0.1:9/exec', token: 'x', auto: true } })`);

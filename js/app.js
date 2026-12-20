@@ -263,6 +263,26 @@ export async function runSync({ silent = true, throttle = 0 } = {}) {
 let refreshing = false;
 
 /**
+ * Làm mới NHẸ: chỉ hỏi hộp thư, không tải bản sao lưu về.
+ * Chi phí không đổi dù sổ có 50 hay 50.000 giao dịch.
+ */
+async function lamMoiNhe() {
+  const r = await sync.pullInbox();
+  let ing = null;
+  if (r.inbox.length) {
+    ing = await ingestTexts(r.inbox.map(i => i.text), {
+      source: 'shortcut',
+      autoSave: store.state.settings.autoSaveConfident !== false,
+    });
+    await sync.ack(r.inbox.map(i => i.id)).catch(() => {});
+    if (ing.saved || ing.dup) toast(ingestMessage(ing));
+    sync.resetHash();
+    sync.schedulePush(1500);
+  }
+  return { ...r, ingested: ing };
+}
+
+/**
  * Làm mới ngay: kéo dữ liệu mới từ Google về rồi vẽ lại màn hình.
  * Dùng chung cho nút làm mới trên thanh tiêu đề và cử chỉ vuốt xuống,
  * nên hai đường đó không bao giờ chạy lệch nhau.
@@ -284,15 +304,32 @@ export async function lamMoi() {
       return 'chuaBat';
     }
 
-    // Người dùng chủ động yêu cầu -> bỏ hãm, và ép đẩy lại dù dữ liệu chưa đổi.
-    lastSyncAt = 0;
-    sync.resetHash();
-    const r = await runSync({ silent: false });
+    /* Hai nấc. Nấc một luôn chạy và luôn rẻ: chỉ hộp thư.
+       Nấc hai — đối chiếu toàn bộ sổ với Google — chỉ chạy khi CÓ DẤU HIỆU
+       cần: tệp sao lưu đổi giờ (máy khác vừa ghi), tab GiaoDich lệch số dòng
+       (ai đó vừa xoá hàng), hoặc đã quá lâu chưa đối chiếu. Nhờ vậy thao tác
+       thường gặp nhất — chụp biên lai xong bấm ↻ — không còn phải tải cả
+       cuốn sổ về chỉ để biết có một dòng mới. */
+    const nhe = await lamMoiNhe();
     await paint({ keepScroll: true });
     haptic(8);
 
     // Tiện thể hỏi xem có bản app mới không — đỡ phải đóng hẳn app rồi mở lại.
     try { (await navigator.serviceWorker?.getRegistration())?.update(); } catch {}
+
+    if (!nhe.canFull) {
+      if (!nhe.ingested?.saved && !nhe.ingested?.dup) toast('Đã làm mới. Không có biên lai mới.');
+      return 'xong';
+    }
+
+    if (!nhe.inbox.length) {
+      toast(nhe.vi === 'sheet' ? 'Google Sheet có thay đổi, đang đối chiếu…'
+                               : 'Đang đối chiếu với bản sao lưu…');
+    }
+    lastSyncAt = 0;
+    sync.resetHash();
+    const r = await runSync({ silent: false });
+    await paint({ keepScroll: true });
     return r?.error ? 'loi' : 'xong';
   } catch (err) {
     toast('Không làm mới được: ' + (err?.message || 'lỗi không rõ'));
