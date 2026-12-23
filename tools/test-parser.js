@@ -1,7 +1,7 @@
 /* Kiểm thử bộ phân tích: chạy `npm test` */
 import { parseOne, parseAll } from '../js/parser.js';
 import { guessCategory, guessForParsed, seedCategories } from '../js/categories.js';
-import { parseAmount, fmtVND } from '../js/util.js';
+import { parseAmount, fmtVND, fmtShort } from '../js/util.js';
 
 const cats = seedCategories();
 let pass = 0, fail = 0;
@@ -24,6 +24,27 @@ check('2 triệu', parseAmount('2 triệu'), 2000000);
 check('85000', parseAmount('85000'), 85000);
 check('-200.000đ', parseAmount('-200.000đ'), -200000);
 check('12,5', parseAmount('12,5'), 12.5);
+
+/* ---- fmtShort: chia cho một triệu, giữ tối đa 3 chữ số thập phân ----
+   Bốn ca đầu là nguyên văn quy tắc người dùng đặt ra. Trước đây hàm này
+   làm tròn tới 100.000đ, nên 2.251.000 và 2.349.000 — chênh 98.000đ —
+   hiện ra giống hệt nhau. Không bài kiểm thử nào bắt, vì chẳng có bài
+   nào chạm tới fmtShort. Giờ thì có. */
+console.log('\n── fmtShort ──');
+check('123.000.000 -> 123tr',     fmtShort(123000000), '123tr');
+check('123.420.000 -> 123,42tr',  fmtShort(123420000), '123,42tr');
+check('1.231.000 -> 1,231tr',     fmtShort(1231000),   '1,231tr');
+check('1.234.567 -> 1,235tr',     fmtShort(1234567),   '1,235tr');
+check('2.251.000 -> 2,251tr',     fmtShort(2251000),   '2,251tr');
+// hai số chênh 98.000đ phải hiện KHÁC nhau — đây là cả lý do thay đổi
+check('2.349.000 khác 2.251.000', fmtShort(2349000) !== fmtShort(2251000), true);
+check('1.000.000 -> 1tr',         fmtShort(1000000),   '1tr');
+check('999.999 -> 1tr',           fmtShort(999999),    '1tr');
+check('999.499 -> 999N',          fmtShort(999499),    '999N');
+check('980.000 -> 980N',          fmtShort(980000),    '980N');
+check('500 -> 500',               fmtShort(500),       '500');
+check('số âm giữ dấu',            fmtShort(-2251000),  '-2,251tr');
+check('tiền tỷ không còn làm tròn thô', fmtShort(1234567000), '1.234,567tr');
 
 const SAMPLES = [
   {

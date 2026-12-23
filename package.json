@@ -1,6 +1,6 @@
 {
   "name": "so-chi-tieu",
-  "version": "1.14.0",
+  "version": "1.14.1",
   "private": true,
   "type": "module",
   "description": "Ứng dụng quản lý chi tiêu cá nhân (PWA, chạy offline trên iPhone)",

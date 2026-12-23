@@ -6,8 +6,8 @@
    nên không sợ quên một chỗ.
    ============================================================ */
 
-export const APP_VERSION  = '1.14.0';
-export const APP_RELEASED = '2026-12-20';   // ngày phát hành bản này
+export const APP_VERSION  = '1.14.1';
+export const APP_RELEASED = '2026-12-23';   // ngày phát hành bản này
 
 /* Một dòng ngắn nói bản này có gì mới — hiện ở Cài đặt. */
-export const APP_NOTE = 'Khoá app bằng Face ID hoặc mã PIN — bật ở Cài đặt → Bảo mật.';
+export const APP_NOTE = 'Số rút gọn chính xác tới nghìn đồng: 2,251tr thay vì 2,3tr.';

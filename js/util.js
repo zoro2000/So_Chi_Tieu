@@ -36,19 +36,40 @@ export function hashStr(s) {
 /* ---------- số tiền ---------- */
 const NF = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
 const NF2 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+const NF3 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
 
 /** 1234567 -> "1.234.567" */
 export const fmtNum = n => NF.format(Math.round(Number(n) || 0));
 /** 1234567 -> "1.234.567 ₫" */
 export const fmtVND = n => NF.format(Math.round(Number(n) || 0)) + ' ₫';
-/** rút gọn cho trục / ô số: 1.2tr, 850N */
+/**
+ * Rút gọn cho trục biểu đồ / ô số liệu.
+ *
+ * Từ 1 triệu trở lên: chia cho một triệu, giữ TỐI ĐA 3 chữ số thập phân,
+ * bỏ số 0 thừa ở đuôi. Tức là làm tròn tới 1.000 đồng.
+ *     123.000.000 -> 123tr        1.231.000 -> 1,231tr
+ *     123.420.000 -> 123,42tr     1.234.567 -> 1,235tr
+ *
+ * Bản cũ làm tròn tới 100.000đ (một chữ số thập phân), nên 2.251.000 và
+ * 2.349.000 — chênh nhau 98.000đ — đều hiện là "2,3 tr". Trên một app ghi
+ * tiền thì đó là nói sai, không phải viết gọn.
+ *
+ * Dưới 1 triệu vẫn dùng "N" (nghìn): cùng độ chính xác 1.000đ, mà ngắn hơn
+ * hẳn so với "0,098tr".
+ *
+ * Không còn mốc "tỷ": 1 tỷ cũ hiện thành "1,2 tỷ" — sai số tới 50 TRIỆU.
+ * Nay là "1.234,567tr", dài hơn nhưng nói đúng.
+ */
 export function fmtShort(n) {
   const v = Math.abs(Number(n) || 0);
   const sign = n < 0 ? '-' : '';
-  if (v >= 1e9) return sign + NF2.format(Math.round(v / 1e8) / 10) + ' tỷ';
-  if (v >= 1e6) return sign + NF2.format(Math.round(v / 1e5) / 10) + ' tr';
-  if (v >= 1e3) return sign + NF.format(Math.round(v / 1e3)) + 'N';
-  return sign + NF.format(v);
+  if (v < 1e3) return sign + NF.format(Math.round(v));
+  /* Làm tròn tới nghìn MỘT LẦN rồi mới quyết định đơn vị. Làm ngược lại thì
+     999.999 rơi vào nhánh "N" và hiện ra "1.000N" — đúng số, đọc thì ngớ
+     ngẩn, vì 1.000 nghìn chính là một triệu. */
+  const nghin = Math.round(v / 1e3);
+  if (nghin >= 1e3) return sign + NF3.format(nghin / 1e3) + 'tr';
+  return sign + NF.format(nghin) + 'N';
 }
 export function fmtPct(n, digits = 0) {
   if (!isFinite(n)) return '—';

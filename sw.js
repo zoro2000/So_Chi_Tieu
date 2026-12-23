@@ -2,7 +2,7 @@
    sw.js — service worker: cho phép mở app khi không có mạng
    ============================================================ */
 
-const VERSION = 'v1.14.0';
+const VERSION = 'v1.14.1';
 const CACHE = 'so-chi-tieu-' + VERSION;
 
 const SHELL = [
