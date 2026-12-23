@@ -347,7 +347,6 @@ export async function yearSummary(yk) {
     totalIncome: sum(list.filter(t => t.type === 'income'), t => t.amount),
     count: list.length,
     avgPerMonth: activeMonths ? totalExpense / activeMonths : 0,
-    activeMonths,
   };
 }
 

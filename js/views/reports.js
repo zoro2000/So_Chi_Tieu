@@ -303,10 +303,6 @@ async function yearReport(ctx) {
     </section>
 
     <div class="tilegrid">
-      <div class="tile"><div class="tile-label">TB mỗi tháng</div>
-        <div class="tile-value">${esc(fmtShort(y.avgPerMonth))}</div></div>
-      <div class="tile"><div class="tile-label">Số tháng có ghi</div>
-        <div class="tile-value">${y.activeMonths}/12</div></div>
       <div class="tile"><div class="tile-label">Tháng chi nhiều nhất</div>
         <div class="tile-value" style="font-size:17px">${best?.expense ? esc(monthLabel(best.monthKey, true)) : '—'}</div>
         <div class="tiny muted" style="margin-top:3px">${esc(fmtShort(best?.expense || 0))}</div></div>
