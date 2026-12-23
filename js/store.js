@@ -265,8 +265,6 @@ export async function monthSummary(mk) {
   });
 
   const totalExpense = sum(exp, t => t.amount);
-  const now = new Date();
-  const elapsed = mk === monthKey(now) ? now.getDate() : n;
 
   return {
     monthKey: mk,
@@ -276,8 +274,6 @@ export async function monthSummary(mk) {
     count: list.length,
     uncategorized: exp.filter(t => !t.categoryId).length,
     byCat, byDay,
-    avgPerDay: elapsed ? totalExpense / elapsed : 0,
-    projected: mk === monthKey(now) && elapsed ? (totalExpense / elapsed) * n : totalExpense,
     biggest: exp.slice().sort((a, b) => b.amount - a.amount)[0] || null,
   };
 }

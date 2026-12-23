@@ -227,13 +227,9 @@ async function categoryReport(ctx, mk) {
     <div class="tilegrid">
       <div class="tile"><div class="tile-label">Tổng ${n} tháng</div>
         <div class="tile-value">${esc(fmtShort(total))}</div></div>
-      <div class="tile"><div class="tile-label">TB mỗi tháng có chi</div>
-        <div class="tile-value">${esc(fmtShort(avg))}</div></div>
       <div class="tile"><div class="tile-label">Tháng cao nhất</div>
         <div class="tile-value" style="font-size:17px">${esc(maxM?.total ? monthLabel(maxM.monthKey, true) : '—')}</div>
         <div class="tiny muted" style="margin-top:3px">${esc(fmtShort(maxM?.total || 0))}</div></div>
-      <div class="tile"><div class="tile-label">Số tháng có chi</div>
-        <div class="tile-value">${activeM.length}/${n}</div></div>
     </div>
 
     <section class="card">

@@ -5,7 +5,7 @@
 import * as store from '../store.js';
 import { assignSlots } from '../categories.js';
 import { columnChart, donutChart, donutLegend, dataTable, vizBlock, rankBars } from '../charts.js';
-import { fmtVND, fmtShort, fmtNum, fmtPct, monthLabel, addMonths, monthKey, esc, daysInMonth, dayLabel } from '../util.js';
+import { fmtVND, fmtShort, fmtNum, fmtPct, monthLabel, addMonths, esc, daysInMonth, dayLabel } from '../util.js';
 import { txSheet, reviewQueue, toast } from '../ui.js';
 import { pasteFlow, photoFlow, isStandalone } from '../capture.js';
 
@@ -84,19 +84,21 @@ export async function render(ctx) {
       </button>
     </div>`;
 
-  /* ---------- 2. Ô số liệu ---------- */
-  const today = new Date();
-  const isCurrent = mk === monthKey(today);
+  /* ---------- 2. Ô số liệu ----------
+     Trước đây có bốn ô. Người dùng bỏ ba:
+     · "Còn lại (thu − chi)"  — tháng nào không ghi khoản thu thì nó chỉ
+       lặp lại đúng số lớn ngay phía trên.
+     · "Trung bình mỗi ngày"  — vẫn còn trong biểu đồ "Chi theo từng ngày"
+       ở tab Báo cáo, dưới dạng đường đứt nét.
+     · "Dự kiến cả tháng"     — phép ngoại suy tuyến tính, giả định tiêu đều
+       mỗi ngày nên đầu tháng thì bịa.
+     Ô thứ tư vốn đổi nhãn theo tháng đang xem; nay chỉ còn một nhãn. */
   const tiles = `
     <div class="tilegrid">
       <div class="tile"><div class="tile-label">Tiền vào</div>
         <div class="tile-value" style="color:var(--good)">${esc(fmtShort(s.totalIncome))}</div></div>
-      <div class="tile"><div class="tile-label">Còn lại (thu − chi)</div>
-        <div class="tile-value" style="color:${s.net < 0 ? 'var(--bad)' : 'var(--text-1)'}">${esc(fmtShort(s.net))}</div></div>
-      <div class="tile"><div class="tile-label">Trung bình mỗi ngày</div>
-        <div class="tile-value">${esc(fmtShort(s.avgPerDay))}</div></div>
-      <div class="tile"><div class="tile-label">${isCurrent ? 'Dự kiến cả tháng' : 'Khoản lớn nhất'}</div>
-        <div class="tile-value">${esc(fmtShort(isCurrent ? s.projected : (s.biggest?.amount || 0)))}</div></div>
+      <div class="tile"><div class="tile-label">Khoản lớn nhất</div>
+        <div class="tile-value">${esc(fmtShort(s.biggest?.amount || 0))}</div></div>
     </div>`;
 
   /* ---------- 2b. Nhắc thêm vào Màn hình chính ---------- */
